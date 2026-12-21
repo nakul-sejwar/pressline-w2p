@@ -38,7 +38,17 @@ export default function DesignerClient({
 }: {
   product: Product;
   initialTemplate: { id: string; name: string; canvas_schema: CanvasData } | null;
-  initialSavedDesign?: { id: string; title: string; canvasData: CanvasData } | null;
+  initialSavedDesign?: {
+    id: string;
+    title: string;
+    canvasData: CanvasData;
+    uploadedFile?: {
+      blobId?: string;
+      fileName: string;
+      mimeType: string;
+      previewUrl?: string;
+    } | null;
+  } | null;
   initialParams: { w?: number; h?: number; m?: string; q?: number };
 }) {
   const router = useRouter();
@@ -60,7 +70,9 @@ export default function DesignerClient({
   const [quantity, setQuantity] = useState(initialParams.q || 100);
 
   // Designer Mode: 'design' | 'upload'
-  const [mode, setMode] = useState<'design' | 'upload'>('design');
+  const [mode, setMode] = useState<'design' | 'upload'>(
+    initialSavedDesign?.uploadedFile ? 'upload' : 'design'
+  );
   const [showGuides, setShowGuides] = useState(true);
 
   const [canvasData, setCanvasData] = useState<CanvasData>(
@@ -99,11 +111,12 @@ export default function DesignerClient({
 
   // Upload path state
   const [uploadedFile, setUploadedFile] = useState<{
+    blobId?: string;
     fileName: string;
     mimeType: string;
-    base64: string;
+    base64?: string;
     previewUrl?: string;
-  } | null>(null);
+  } | null>(initialSavedDesign?.uploadedFile ?? null);
   const [uploadFit, setUploadFit] = useState<'contain' | 'cover'>('contain');
   const [uploadScale, setUploadScale] = useState<number>(100);
 
@@ -120,7 +133,7 @@ export default function DesignerClient({
   const [saveDesignTitle, setSaveDesignTitle] = useState(
     initialSavedDesign?.title ?? ''
   );
-  const [statusMsg, setStatusMsg] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -280,8 +293,26 @@ export default function DesignerClient({
 
   async function handleSaveDesign() {
     setSaving(true);
-    setStatusMsg('');
     const mat = product.materials.find((m) => m.id === materialId);
+
+    const payloadCanvas: CanvasData =
+      mode === 'upload' && uploadedFile?.previewUrl
+        ? {
+            backgroundColor: '#FFFFFF',
+            elements: [
+              {
+                id: 'uploaded-artwork',
+                type: 'image',
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+                imageDataUrl: uploadedFile.previewUrl,
+              },
+            ],
+          }
+        : canvasData;
+
     try {
       const res = await fetch('/api/v1/designs', {
         method: 'POST',
@@ -299,7 +330,8 @@ export default function DesignerClient({
             orientation,
             quantity,
           },
-          canvasData,
+          canvasData: payloadCanvas,
+          uploadedFile: mode === 'upload' ? uploadedFile : null,
         }),
       });
       const data = await res.json();
@@ -308,17 +340,13 @@ export default function DesignerClient({
           router.push('/login');
           return;
         }
-        const err = data.error || 'Failed to save design.';
-        setStatusMsg(err);
-        toast.error(err);
+        toast.error(data.error || 'Failed to save design.');
         return;
       }
       if (data.design?.id) {
         setSavedDesignId(data.design.id);
       }
-      const okMsg = data.updated ? 'Design updated.' : 'Design saved!';
-      setStatusMsg(okMsg);
-      toast.success(okMsg);
+      toast.success(data.updated ? 'Design updated.' : 'Design saved!');
     } catch {
       toast.error('Network error while saving design.');
     } finally {
@@ -328,7 +356,7 @@ export default function DesignerClient({
 
   async function handleCheckout() {
     setSubmitting(true);
-    setStatusMsg('');
+    setCheckoutError('');
     const mat = product.materials.find((m) => m.id === materialId);
 
     try {
@@ -359,7 +387,9 @@ export default function DesignerClient({
           router.push('/login');
           return;
         }
-        setStatusMsg(data.error || 'Checkout failed.');
+        const err = data.error || 'Checkout failed.';
+        setCheckoutError(err);
+        toast.error(err);
         setSubmitting(false);
         return;
       }
@@ -371,7 +401,7 @@ export default function DesignerClient({
 
       router.push(data.redirectUrl || '/dashboard');
     } catch {
-      setStatusMsg('Network error during checkout.');
+      setCheckoutError('Network error during checkout.');
       setSubmitting(false);
     }
   }
@@ -402,7 +432,10 @@ export default function DesignerClient({
           </button>
           <button
             type="button"
-            onClick={() => setShowProofModal(true)}
+            onClick={() => {
+              setCheckoutError('');
+              setShowProofModal(true);
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] transition-colors"
           >
             <Eye className="w-3.5 h-3.5" />
@@ -410,12 +443,6 @@ export default function DesignerClient({
           </button>
         </div>
       </div>
-
-      {statusMsg && (
-        <div className="p-3 rounded-lg bg-[#1F4E43]/10 border border-[#1F4E43]/30 text-xs font-medium text-[#1F4E43]">
-          {statusMsg}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:items-start">
         {/* Left Panel: Parameters + Tools */}
@@ -1283,10 +1310,10 @@ export default function DesignerClient({
               </span>
             </label>
 
-            {statusMsg && (
+            {checkoutError && (
               <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                {statusMsg}
+                {checkoutError}
               </div>
             )}
 

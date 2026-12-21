@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { queryOne, query } from '@/lib/db';
 import { generatePrintOutputs } from '@/lib/print-engine';
-import { readStorageFile, saveStorageFile } from '@/lib/storage';
+import {
+  inlineCanvasImagesForRender,
+  readStorageFile,
+  saveStorageFile,
+} from '@/lib/storage';
 import { CanvasData } from '@/types';
 
 export async function POST(
@@ -70,6 +74,7 @@ export async function POST(
   }
 
   try {
+    const renderCanvas = await inlineCanvasImagesForRender(item.canvas_data);
     const outputs = await generatePrintOutputs({
       orderNumber: order.order_number,
       productSlug: item.product_slug,
@@ -77,7 +82,7 @@ export async function POST(
       heightMm: Number(item.configuration.heightMm),
       bleedMm: Number(item.bleed_mm),
       dpi: Number(item.dpi),
-      canvasData: item.canvas_data,
+      canvasData: renderCanvas,
       csvText,
     });
 

@@ -7,7 +7,7 @@ import { calculatePrice } from '@/lib/pricing';
 import { renderCanvasToSvg } from '@/lib/svg-renderer';
 import { buildXeroInvoicePayload } from '@/lib/xero';
 import { sendOrderNotification } from '@/lib/email';
-import { saveStorageFile } from '@/lib/storage';
+import { externalizeCanvasImages, saveStorageFile } from '@/lib/storage';
 import { Product } from '@/types';
 
 export async function POST(req: Request) {
@@ -63,9 +63,8 @@ export async function POST(req: Request) {
       product.materials.find((m) => m.id === configuration.materialId) ??
       product.materials[0];
 
-    // Store uploaded artwork in Supabase Storage (or DB fallback)
-    let uploadedBlobId: string | null = null;
-    if (uploadedFile?.base64 && uploadedFile?.fileName) {
+    let uploadedBlobId: string | null = uploadedFile?.blobId || null;
+    if (!uploadedBlobId && uploadedFile?.base64 && uploadedFile?.fileName) {
       uploadedBlobId = await saveStorageFile({
         bucket: 'artwork-uploads',
         fileName: uploadedFile.fileName,
@@ -93,9 +92,11 @@ export async function POST(req: Request) {
       });
     }
 
+    const cleanCanvas = await externalizeCanvasImages(canvasData, user.id);
+
     const effectiveCanvasData =
-      uploadedFile?.base64 &&
-      String(uploadedFile.mimeType || '').startsWith('image/')
+      uploadedBlobId &&
+      String(uploadedFile?.mimeType || '').startsWith('image/')
         ? {
             backgroundColor: '#FFFFFF',
             elements: [
@@ -106,11 +107,11 @@ export async function POST(req: Request) {
                 y: 0,
                 width: 100,
                 height: 100,
-                imageDataUrl: `data:${uploadedFile.mimeType};base64,${uploadedFile.base64}`,
+                imageDataUrl: `/api/v1/storage/${uploadedBlobId}`,
               },
             ],
           }
-        : canvasData;
+        : cleanCanvas;
 
     const previewSvg =
       uploadedFile?.fileName &&
