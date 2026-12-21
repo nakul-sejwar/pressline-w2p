@@ -46,8 +46,14 @@ export async function POST(
   }
 
   try {
+    const existingItem = await queryOne<{
+      configuration: { widthMm?: number; heightMm?: number };
+    }>('SELECT configuration FROM order_items WHERE order_id = $1 LIMIT 1', [
+      order.id,
+    ]);
+
     const body = await req.json();
-    const { canvasData, uploadedFile, configuration } = body;
+    const { canvasData, uploadedFile } = body;
 
     let uploadedBlobId: string | null = uploadedFile?.blobId || null;
     if (!uploadedBlobId && uploadedFile?.base64 && uploadedFile?.fileName) {
@@ -87,8 +93,8 @@ export async function POST(
       !String(uploadedFile.mimeType || '').startsWith('image/')
         ? `<svg viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="200" fill="#F7F6F2" stroke="#141619" stroke-width="2"/><text x="150" y="90" fill="#141619" font-family="sans-serif" font-weight="700" font-size="14" text-anchor="middle">UPLOADED PRINT FILE</text><text x="150" y="116" fill="#D95D39" font-family="monospace" font-size="11" text-anchor="middle">${String(uploadedFile.fileName).replace(/[<>&"']/g, '')}</text></svg>`
         : renderCanvasToSvg(effectiveCanvasData, {
-            widthMm: Number(configuration?.widthMm) || 100,
-            heightMm: Number(configuration?.heightMm) || 100,
+            widthMm: Number(existingItem?.configuration?.widthMm) || 100,
+            heightMm: Number(existingItem?.configuration?.heightMm) || 100,
             bleedMm: 0,
           });
 

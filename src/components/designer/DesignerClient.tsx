@@ -524,9 +524,16 @@ export default function DesignerClient({
 
           {/* Dynamic Parameters (§04, §05) */}
           <div className="bg-white border border-[#E2E4E8] rounded-xl p-5 space-y-4">
-            <div className="flex items-center gap-2 font-display font-bold text-sm">
-              <SlidersHorizontal className="w-4 h-4 text-[#D95D39]" />
-              Configuration &amp; Live Price
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 font-display font-bold text-sm">
+                <SlidersHorizontal className="w-4 h-4 text-[#D95D39]" />
+                Configuration &amp; Live Price
+              </div>
+              {editingOrderId && (
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                  SPECS LOCKED (PAID)
+                </span>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -536,11 +543,12 @@ export default function DesignerClient({
                 </label>
                 <input
                   type="number"
+                  disabled={Boolean(editingOrderId)}
                   min={product.min_width_mm}
                   max={product.max_width_mm}
                   value={widthMm}
                   onChange={(e) => setWidthMm(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 font-mono text-xs disabled:bg-[#F7F6F2] disabled:text-neutral-500 disabled:cursor-not-allowed"
                 />
               </div>
               <div>
@@ -549,11 +557,12 @@ export default function DesignerClient({
                 </label>
                 <input
                   type="number"
+                  disabled={Boolean(editingOrderId)}
                   min={product.min_height_mm}
                   max={product.max_height_mm}
                   value={heightMm}
                   onChange={(e) => setHeightMm(Number(e.target.value))}
-                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 font-mono text-xs disabled:bg-[#F7F6F2] disabled:text-neutral-500 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
@@ -563,9 +572,10 @@ export default function DesignerClient({
                 Material
               </label>
               <select
+                disabled={Boolean(editingOrderId)}
                 value={materialId}
                 onChange={(e) => setMaterialId(e.target.value)}
-                className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 text-xs font-medium"
+                className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 text-xs font-medium disabled:bg-[#F7F6F2] disabled:text-neutral-500 disabled:cursor-not-allowed"
               >
                 {product.materials.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -581,11 +591,12 @@ export default function DesignerClient({
                   Orientation
                 </label>
                 <select
+                  disabled={Boolean(editingOrderId)}
                   value={orientation}
                   onChange={(e) =>
                     setOrientation(e.target.value as 'landscape' | 'portrait' | 'square')
                   }
-                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 text-xs font-medium capitalize"
+                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 text-xs font-medium capitalize disabled:bg-[#F7F6F2] disabled:text-neutral-500 disabled:cursor-not-allowed"
                 >
                   {product.orientations.map((o) => (
                     <option key={o} value={o}>
@@ -600,11 +611,12 @@ export default function DesignerClient({
                 </label>
                 <input
                   type="number"
+                  disabled={Boolean(editingOrderId)}
                   min={1}
                   max={100000}
                   value={quantity}
                   onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 font-mono text-xs"
+                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-1.5 font-mono text-xs disabled:bg-[#F7F6F2] disabled:text-neutral-500 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
