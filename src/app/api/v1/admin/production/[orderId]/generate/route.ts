@@ -42,12 +42,13 @@ export async function POST(
     id: string;
     configuration: { widthMm: number; heightMm: number };
     canvas_data: CanvasData;
+    uploaded_blob_id: string | null;
     csv_blob_id: string | null;
     product_slug: string;
     bleed_mm: number;
     dpi: number;
   }>(
-    `SELECT oi.id, oi.configuration, oi.canvas_data, oi.csv_blob_id, p.slug AS product_slug, p.bleed_mm, p.dpi
+    `SELECT oi.id, oi.configuration, oi.canvas_data, oi.uploaded_blob_id, oi.csv_blob_id, p.slug AS product_slug, p.bleed_mm, p.dpi
      FROM order_items oi
      JOIN products p ON oi.product_id = p.id
      WHERE oi.order_id = $1
@@ -86,6 +87,33 @@ export async function POST(
     await query('DELETE FROM production_files WHERE order_id = $1', [orderId]);
 
     const savedFiles = [];
+
+    // If customer uploaded a finished artwork file (.pdf/.ai/.svg/.png), expose it directly for Admin download
+    if (item.uploaded_blob_id) {
+      const uploadedMeta = await queryOne<{ file_name: string; mime_type: string }>(
+        'SELECT file_name, mime_type FROM storage_blobs WHERE id = $1',
+        [item.uploaded_blob_id]
+      );
+      if (uploadedMeta) {
+        const isPng = uploadedMeta.mime_type.includes('png');
+        const pfUploaded = await queryOne(
+          `INSERT INTO production_files (order_id, order_item_id, file_name, file_type, blob_id, dpi, bleed_mm)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           RETURNING id, file_name, file_type, dpi, bleed_mm, generated_at`,
+          [
+            orderId,
+            item.id,
+            `${order.order_number}_Uploaded_${uploadedMeta.file_name}`,
+            isPng ? 'PNG' : 'PDF',
+            item.uploaded_blob_id,
+            Number(item.dpi),
+            Number(item.bleed_mm),
+          ]
+        );
+        if (pfUploaded) savedFiles.push(pfUploaded);
+      }
+    }
+
     for (const out of outputs) {
       const blob = await queryOne<{ id: string }>(
         `INSERT INTO storage_blobs (bucket, file_name, mime_type, data_base64, size_bytes, owner_id)

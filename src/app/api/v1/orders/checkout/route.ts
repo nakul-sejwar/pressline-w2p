@@ -99,11 +99,34 @@ export async function POST(req: Request) {
       csvBlobId = csvBlob?.id ?? null;
     }
 
-    const previewSvg = renderCanvasToSvg(canvasData, {
-      widthMm: Number(configuration.widthMm),
-      heightMm: Number(configuration.heightMm),
-      bleedMm: 0,
-    });
+    const effectiveCanvasData =
+      uploadedFile?.base64 &&
+      String(uploadedFile.mimeType || '').startsWith('image/')
+        ? {
+            backgroundColor: '#FFFFFF',
+            elements: [
+              {
+                id: 'uploaded-artwork',
+                type: 'image' as const,
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+                imageDataUrl: `data:${uploadedFile.mimeType};base64,${uploadedFile.base64}`,
+              },
+            ],
+          }
+        : canvasData;
+
+    const previewSvg =
+      uploadedFile?.fileName &&
+      !String(uploadedFile.mimeType || '').startsWith('image/')
+        ? `<svg viewBox="0 0 300 200" xmlns="http://www.w3.org/2000/svg"><rect width="300" height="200" fill="#F7F6F2" stroke="#141619" stroke-width="2"/><text x="150" y="90" fill="#141619" font-family="sans-serif" font-weight="700" font-size="14" text-anchor="middle">UPLOADED PRINT FILE</text><text x="150" y="116" fill="#D95D39" font-family="monospace" font-size="11" text-anchor="middle">${String(uploadedFile.fileName).replace(/[<>&"']/g, '')}</text></svg>`
+        : renderCanvasToSvg(effectiveCanvasData, {
+            widthMm: Number(configuration.widthMm),
+            heightMm: Number(configuration.heightMm),
+            bleedMm: 0,
+          });
 
     // Save reusable design if requested
     let savedDesignId: string | null = null;
@@ -183,7 +206,7 @@ export async function POST(req: Request) {
         product.id,
         savedDesignId,
         JSON.stringify(configuration),
-        JSON.stringify(canvasData),
+        JSON.stringify(effectiveCanvasData),
         uploadedBlobId,
         csvBlobId,
         csvRowCount,
