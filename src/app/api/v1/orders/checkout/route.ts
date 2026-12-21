@@ -1,0 +1,270 @@
+import { NextResponse } from 'next/server';
+import Stripe from 'stripe';
+import Papa from 'papaparse';
+import { getSessionUser } from '@/lib/auth';
+import { queryOne, query } from '@/lib/db';
+import { calculatePrice } from '@/lib/pricing';
+import { renderCanvasToSvg } from '@/lib/svg-renderer';
+import { buildXeroInvoicePayload } from '@/lib/xero';
+import { sendOrderNotification } from '@/lib/email';
+import { Product } from '@/types';
+
+export async function POST(req: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: 'Please sign in or create an account to complete checkout.' },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const {
+      productId,
+      configuration,
+      canvasData,
+      uploadedFile,
+      csvText,
+      shippingAddress,
+      saveDesignTitle,
+      preApprovedAtCheckout,
+      paymentMode,
+    } = body;
+
+    if (!productId || !configuration || !canvasData) {
+      return NextResponse.json({ error: 'Incomplete order payload.' }, { status: 400 });
+    }
+
+    const product = await queryOne<Product>(
+      'SELECT * FROM products WHERE id = $1 AND is_active = TRUE',
+      [productId]
+    );
+    if (!product) {
+      return NextResponse.json({ error: 'Product not found.' }, { status: 404 });
+    }
+
+    // Authoritative server-side pricing validation (§05, §16)
+    const pricing = calculatePrice(product, {
+      widthMm: Number(configuration.widthMm),
+      heightMm: Number(configuration.heightMm),
+      materialId: String(configuration.materialId),
+      quantity: Number(configuration.quantity),
+    });
+
+    const materialObj =
+      product.materials.find((m) => m.id === configuration.materialId) ??
+      product.materials[0];
+
+    // Store uploaded artwork blob if provided
+    let uploadedBlobId: string | null = null;
+    if (uploadedFile?.base64 && uploadedFile?.fileName) {
+      const blob = await queryOne<{ id: string }>(
+        `INSERT INTO storage_blobs (bucket, file_name, mime_type, data_base64, size_bytes, owner_id)
+         VALUES ('artwork-uploads', $1, $2, $3, $4, $5)
+         RETURNING id`,
+        [
+          uploadedFile.fileName,
+          uploadedFile.mimeType || 'application/octet-stream',
+          uploadedFile.base64,
+          Buffer.from(uploadedFile.base64, 'base64').length,
+          user.id,
+        ]
+      );
+      uploadedBlobId = blob?.id ?? null;
+    }
+
+    // Store CSV variable data blob if provided
+    let csvBlobId: string | null = null;
+    let csvRowCount = 0;
+    if (csvText && typeof csvText === 'string' && csvText.trim().length > 0) {
+      const parsedCsv = Papa.parse(csvText.trim(), {
+        header: true,
+        skipEmptyLines: true,
+      });
+      csvRowCount = parsedCsv.data.length;
+      const b64 = Buffer.from(csvText, 'utf8').toString('base64');
+      const csvBlob = await queryOne<{ id: string }>(
+        `INSERT INTO storage_blobs (bucket, file_name, mime_type, data_base64, size_bytes, owner_id)
+         VALUES ('artwork-uploads', $1, 'text/csv', $2, $3, $4)
+         RETURNING id`,
+        ['variable-data.csv', b64, Buffer.byteLength(csvText, 'utf8'), user.id]
+      );
+      csvBlobId = csvBlob?.id ?? null;
+    }
+
+    const previewSvg = renderCanvasToSvg(canvasData, {
+      widthMm: Number(configuration.widthMm),
+      heightMm: Number(configuration.heightMm),
+      bleedMm: 0,
+    });
+
+    // Save reusable design if requested
+    let savedDesignId: string | null = null;
+    if (saveDesignTitle) {
+      const sd = await queryOne<{ id: string }>(
+        `INSERT INTO saved_designs (user_id, product_id, title, configuration, canvas_data, uploaded_blob_id, preview_svg, last_ordered_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, NOW())
+         RETURNING id`,
+        [
+          user.id,
+          product.id,
+          String(saveDesignTitle),
+          JSON.stringify(configuration),
+          JSON.stringify(canvasData),
+          uploadedBlobId,
+          previewSvg,
+        ]
+      );
+      savedDesignId = sd?.id ?? null;
+    }
+
+    const orderNumber = `DH-2026-${String(Math.floor(1000 + Math.random() * 9000))}`;
+    const xeroPayload = buildXeroInvoicePayload({
+      orderNumber,
+      customerName: user.full_name,
+      customerEmail: user.email,
+      currency: 'GBP',
+      items: [
+        {
+          productName: product.name,
+          widthMm: Number(configuration.widthMm),
+          heightMm: Number(configuration.heightMm),
+          materialName: materialObj?.name || 'Standard',
+          quantity: Number(configuration.quantity),
+          unitPriceNet: pricing.discountedUnitNet,
+        },
+      ],
+    });
+
+    const isSandboxPay =
+      paymentMode === 'sandbox' || !process.env.STRIPE_SECRET_KEY;
+
+    const initialPipeline = preApprovedAtCheckout ? 'PRODUCTION' : 'PROOF';
+    const proofApprovedAt = preApprovedAtCheckout ? new Date().toISOString() : null;
+
+    const order = await queryOne<{ id: string; order_number: string }>(
+      `INSERT INTO orders (
+        order_number, user_id, organization_id, pipeline_status, payment_status,
+        payment_method, subtotal_net, discount_amount, vat_rate, vat_amount,
+        total_gross, currency, shipping_address, xero_payload, proof_approved_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'GBP', $12::jsonb, $13::jsonb, $14)
+      RETURNING id, order_number`,
+      [
+        orderNumber,
+        user.id,
+        user.organization_id,
+        initialPipeline,
+        isSandboxPay ? 'PAID' : 'PENDING',
+        isSandboxPay ? 'STRIPE_SANDBOX' : 'STRIPE_CHECKOUT',
+        pricing.subtotalNet,
+        pricing.discountSavingsNet,
+        pricing.vatRate,
+        pricing.vatAmount,
+        pricing.totalGross,
+        JSON.stringify(shippingAddress || {}),
+        JSON.stringify(xeroPayload),
+        proofApprovedAt,
+      ]
+    );
+
+    if (!order) {
+      return NextResponse.json({ error: 'Order creation failed.' }, { status: 500 });
+    }
+
+    await query(
+      `INSERT INTO order_items (
+        order_id, product_id, saved_design_id, configuration, canvas_data,
+        uploaded_blob_id, csv_blob_id, csv_row_count, quantity, unit_price_net, line_total_net
+      ) VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10, $11)`,
+      [
+        order.id,
+        product.id,
+        savedDesignId,
+        JSON.stringify(configuration),
+        JSON.stringify(canvasData),
+        uploadedBlobId,
+        csvBlobId,
+        csvRowCount,
+        Number(configuration.quantity),
+        pricing.discountedUnitNet,
+        pricing.subtotalNet,
+      ]
+    );
+
+    // Create Proof v1 (§08)
+    await query(
+      `INSERT INTO proofs (order_id, version_number, proof_svg, status, admin_note, approved_by, approved_at)
+       VALUES ($1, 1, $2, $3, $4, $5, $6)`,
+      [
+        order.id,
+        previewSvg,
+        preApprovedAtCheckout ? 'APPROVED' : 'PENDING_REVIEW',
+        preApprovedAtCheckout
+          ? 'Auto-logged from customer pre-checkout proof approval.'
+          : 'Proof v1 generated from designer canvas. Awaiting customer sign-off.',
+        preApprovedAtCheckout ? user.id : null,
+        proofApprovedAt,
+      ]
+    );
+
+    await sendOrderNotification({
+      orderId: order.id,
+      recipientEmail: user.email,
+      eventType: 'ORDER_CONFIRMED',
+      subject: `Order Confirmed: ${order.order_number} — Pressline Print`,
+      htmlBody: `<p>Hi ${user.full_name},</p><p>Your order <strong>${order.order_number}</strong> (${product.name} × ${configuration.quantity}) has been received. Total: £${pricing.totalGross.toFixed(2)} (incl. VAT).</p>`,
+    });
+
+    // If real Stripe key is present and user didn't choose sandbox mode
+    if (!isSandboxPay && process.env.STRIPE_SECRET_KEY) {
+      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+      const session = await stripe.checkout.sessions.create({
+        mode: 'payment',
+        customer_email: user.email,
+        line_items: [
+          {
+            price_data: {
+              currency: 'gbp',
+              product_data: {
+                name: `${product.name} (${configuration.widthMm}x${configuration.heightMm}mm)`,
+              },
+              unit_amount: Math.round(pricing.totalGross * 100),
+            },
+            quantity: 1,
+          },
+        ],
+        success_url: `${appUrl}/dashboard?order=${order.order_number}&paid=1`,
+        cancel_url: `${appUrl}/dashboard?order=${order.order_number}`,
+        metadata: { orderId: order.id },
+      });
+
+      await query('UPDATE orders SET stripe_session_id = $1 WHERE id = $2', [
+        session.id,
+        order.id,
+      ]);
+
+      return NextResponse.json({
+        order,
+        checkoutUrl: session.url,
+      });
+    }
+
+    return NextResponse.json(
+      {
+        order,
+        sandboxPaid: true,
+        redirectUrl: `/dashboard?order=${order.order_number}&paid=1`,
+      },
+      { status: 201 }
+    );
+  } catch (err) {
+    console.error('Checkout error:', err);
+    return NextResponse.json(
+      { error: 'Checkout failed. Please try again.' },
+      { status: 500 }
+    );
+  }
+}
+

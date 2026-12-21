@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Pressline — Custom Web-to-Print Platform (Level 2)
 
-## Getting Started
+A subscription-free, transactional multi-division web-to-print platform built with **Next.js (App Router, TypeScript)**, **Tailwind CSS**, **PostgreSQL (Supabase)**, **Stripe**, **Resend**, and a **server-side 300-DPI Print-File & CSV Variable-Data Engine**.
 
-First, run the development server:
+---
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Test Credentials
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Role | Email | Password | Portal |
+| :--- | :--- | :--- | :--- |
+| **Registered Customer** | `customer@digitalheroes.co.in` | `Customer@2026!` | `/dashboard` |
+| **Administrator** | `admin@digitalheroes.co.in` | `Admin@2026!` | `/admin` |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Key Architecture & PRD Mapping
 
-## Learn More
+- **6 Print Divisions (§04):** Labels & Stickers, Race & Event Numbers, MTB Boards, Stamps, Trophies, Laser-Cut Work.
+- **Parameter-Driven Pricing Engine (`src/lib/pricing.ts`):** Dynamic width/height (`mm`), material multipliers, setup fee amortization, automatic volume discount tiers, and 20% VAT-inclusive totals. Zero SKU bloat.
+- **Constrained Web-to-Print Designer (`src/components/designer/DesignerClient.tsx`):** Hard-clamped printable zones, toggleable bleed/trim/safe guides, per-placeholder shrink-to-fit (`src/lib/fitting.ts`), finished artwork upload (`.pdf`, `.svg`, `.ai`, `.png`), and live CSV variable-data preview.
+- **Server-Side Print-File & CSV Merge (`src/lib/print-engine.ts`):** Generates physical-dimension PDF (`pdf-lib`), 300-DPI PNG (`@resvg/resvg-js` + `sharp`), and per-row CSV batch ZIPs (`jszip`) following `OrderID_ProductType_Date_Output`.
+- **Proof Version Control & Approval Gate (§08):** Versioned proofs (`v1`, `v2`...) with customer change requests. Print-ready files remain **locked** until `proof_approved_at` is set.
+- **Customer Dashboard (`/dashboard`):** Profile status, 6-stage order tracker, saved designs, proof approval/revision, **one-click reorder**, and printable VAT invoices.
+- **Admin Production Console (`/admin`):** Searchable job database, ready-for-production lock indicators, pipeline advancement (`QUOTE` → `COMPLETED`), production file downloads, division analytics, **Xero-ready JSON export**, and email notification logs.
 
-To learn more about Next.js, take a look at the following resources:
+---
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Setup & Deployment (Fresh Supabase + Fresh Vercel)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **Database Connection (Important — IPv4 Pooler):**
+   Supabase's direct `db.<ref>.supabase.co:5432` host is IPv6-only on many networks and Vercel serverless. In your Supabase Dashboard, click **Connect → Session Pooler** (IPv4) and copy the connection string into `.env.local` as `DATABASE_URL`.
+2. **Apply Schema & Seed Data:**
+   ```bash
+   npm install
+   node scripts/migrate.mjs
+   ```
+3. **Run Locally:**
+   ```bash
+   npm run dev
+   ```
+4. **Deploy to New Vercel Account:**
+   - Push this repository to GitHub (ensure `.env.local` is **never** committed).
+   - Import into your **new Vercel account**.
+   - Add `DATABASE_URL` (IPv4 Session Pooler URI) and `AUTH_SECRET` in Vercel Environment Variables (optionally add `STRIPE_SECRET_KEY` and `RESEND_API_KEY`).
+   - Deploy!
