@@ -19,6 +19,15 @@ import { Division, Product } from '@/types';
 import { GalleryItem } from '@/lib/catalog';
 import { calculatePrice, formatCurrency } from '@/lib/pricing';
 
+const DIVISION_IMAGES: Record<string, string> = {
+  'labels-stickers': '/images/div-stickers.jpg',
+  'race-event-numbers': '/images/div-race-bibs.jpg',
+  'mtb-boards': '/images/div-mtb-boards.jpg',
+  'stamps': '/images/div-stamps.jpg',
+  'trophies': '/images/div-trophies.jpg',
+  'laser-cut-work': '/images/div-laser-cut.jpg',
+};
+
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Tag,
   Hash,
@@ -95,36 +104,53 @@ export default function StorefrontClient({
 
       {/* Hero Section */}
       <section className="relative overflow-hidden border-b border-[#E2E4E8] bg-white bg-industrial-grid">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
-          <div className="max-w-3xl space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F7F6F2] border border-[#E2E4E8] font-mono text-[11px] uppercase tracking-wider text-neutral-700">
-              <span className="w-2 h-2 rounded-full bg-[#1F4E43]" />
-              6 Print Divisions · Parameter-Driven W2P · Zero SKU Bloat
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-7 space-y-6">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F7F6F2] border border-[#E2E4E8] font-mono text-[11px] uppercase tracking-wider text-neutral-700">
+                <span className="w-2 h-2 rounded-full bg-[#1F4E43]" />
+                6 Print Divisions · Free Digital Proof · 300 DPI Output
+              </div>
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[#141619] leading-[1.05]">
+                Configure, design, proof &amp; print{' '}
+                <span className="text-[#D95D39]">on one platform.</span>
+              </h1>
+              <p className="text-base sm:text-lg text-neutral-600 leading-relaxed max-w-2xl">
+                Subscription-free transactional web-to-print for custom labels,
+                Tyvek race bibs, MTB number boards, stamps, trophies, and
+                laser-cut work. Instant VAT-inclusive pricing and automated
+                300-DPI production files.
+              </p>
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <a
+                  href="#calculator"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#D95D39] text-white font-semibold text-sm hover:bg-[#c04e2d] transition-all shadow-sm"
+                >
+                  Launch Instant Calculator
+                  <ArrowRight className="w-4 h-4" />
+                </a>
+                <a
+                  href="#divisions"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#F7F6F2] border border-[#E2E4E8] text-[#141619] font-semibold text-sm hover:border-[#141619] transition-colors"
+                >
+                  Explore 6 Divisions
+                </a>
+              </div>
             </div>
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[#141619] leading-[1.05]">
-              Configure, design, proof &amp; print{' '}
-              <span className="text-[#D95D39]">on one platform.</span>
-            </h1>
-            <p className="text-base sm:text-lg text-neutral-600 leading-relaxed max-w-2xl">
-              Subscription-free transactional web-to-print for custom labels,
-              Tyvek race bibs, MTB number boards, stamps, trophies, and
-              laser-cut work. Instant VAT-inclusive pricing and automated
-              300-DPI production files.
-            </p>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <a
-                href="#calculator"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#D95D39] text-white font-semibold text-sm hover:bg-[#c04e2d] transition-all shadow-sm"
-              >
-                Launch Instant Calculator
-                <ArrowRight className="w-4 h-4" />
-              </a>
-              <a
-                href="#divisions"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#F7F6F2] border border-[#E2E4E8] text-[#141619] font-semibold text-sm hover:border-[#141619] transition-colors"
-              >
-                Explore 6 Divisions
-              </a>
+
+            <div className="lg:col-span-5">
+              <div className="relative rounded-2xl overflow-hidden border border-[#E2E4E8] bg-[#F7F6F2] shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/hero-print.jpg"
+                  alt="Custom printed stickers, Tyvek race bibs, wooden stamp, and laser-cut aluminum tag"
+                  className="w-full h-[320px] sm:h-[380px] object-cover"
+                />
+                <div className="px-4 py-3 bg-white/95 backdrop-blur-sm border-t border-[#E2E4E8] flex items-center justify-between text-xs font-mono">
+                  <span className="text-[#141619] font-semibold">STUDIO SPECIMENS</span>
+                  <span className="text-[#1F4E43] font-semibold">300 DPI + 3MM BLEED</span>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -164,39 +190,52 @@ export default function StorefrontClient({
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {divisions.map((div) => {
             const Icon = ICON_MAP[div.icon_name] ?? Layers;
             const divProduct = products.find((p) => p.division_id === div.id);
+            const photoUrl = DIVISION_IMAGES[div.slug];
             return (
               <div
                 key={div.id}
-                className="group bg-white border border-[#E2E4E8] rounded-xl p-6 flex flex-col justify-between hover:border-[#141619] hover:shadow-md transition-all"
+                className="group bg-white border border-[#E2E4E8] rounded-xl overflow-hidden flex flex-col justify-between hover:border-[#141619] hover:shadow-md transition-all"
               >
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="w-10 h-10 rounded-lg bg-[#F7F6F2] border border-[#E2E4E8] flex items-center justify-center text-[#141619] group-hover:bg-[#D95D39] group-hover:text-white group-hover:border-[#D95D39] transition-colors">
-                      <Icon className="w-5 h-5" />
+                  {photoUrl && (
+                    <div className="relative h-48 w-full bg-[#F7F6F2] overflow-hidden border-b border-[#E2E4E8]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photoUrl}
+                        alt={div.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      {divProduct?.supports_csv_merge && (
+                        <span className="absolute top-3 right-3 font-mono text-[10px] px-2 py-0.5 rounded bg-white/95 text-[#1F4E43] border border-[#E2E4E8] font-semibold">
+                          CSV MERGE
+                        </span>
+                      )}
                     </div>
-                    {divProduct?.supports_csv_merge && (
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#1F4E43]/10 text-[#1F4E43] font-semibold">
-                        CSV MERGE
-                      </span>
-                    )}
+                  )}
+                  <div className="p-6">
+                    <div className="flex items-center gap-2.5 mb-2">
+                      <div className="w-8 h-8 rounded-lg bg-[#F7F6F2] border border-[#E2E4E8] flex items-center justify-center text-[#141619] group-hover:bg-[#D95D39] group-hover:text-white group-hover:border-[#D95D39] transition-colors">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <h3 className="font-display text-lg font-bold text-[#141619]">
+                        {div.name}
+                      </h3>
+                    </div>
+                    <p className="text-xs font-medium text-[#D95D39]">
+                      {div.tagline}
+                    </p>
+                    <p className="text-sm text-neutral-600 mt-2.5 leading-relaxed">
+                      {div.description}
+                    </p>
                   </div>
-                  <h3 className="font-display text-lg font-bold text-[#141619]">
-                    {div.name}
-                  </h3>
-                  <p className="text-xs font-medium text-[#D95D39] mt-0.5">
-                    {div.tagline}
-                  </p>
-                  <p className="text-sm text-neutral-600 mt-3 leading-relaxed">
-                    {div.description}
-                  </p>
                 </div>
 
                 {divProduct && (
-                  <div className="mt-6 pt-4 border-t border-[#E2E4E8] flex items-center justify-between">
+                  <div className="px-6 py-4 bg-[#F7F6F2]/50 border-t border-[#E2E4E8] flex items-center justify-between">
                     <span className="font-mono text-xs text-neutral-500">
                       {divProduct.min_width_mm}–{divProduct.max_width_mm}mm
                     </span>
