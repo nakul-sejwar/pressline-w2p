@@ -449,53 +449,63 @@ export default function CustomerDashboardPage() {
           </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {designs.map((d) => (
-            <div
-              key={d.id}
-              className="bg-white border border-[#E2E4E8] rounded-xl overflow-hidden flex flex-col justify-between"
-            >
-              <div className="h-52 w-full bg-[#F7F6F2] p-4 flex items-center justify-center border-b border-[#E2E4E8] overflow-hidden">
-                {d.preview_svg ? (
-                  <div
-                    className="w-full h-full flex items-center justify-center [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:w-auto [&>svg]:h-auto"
-                    dangerouslySetInnerHTML={{ __html: d.preview_svg }}
-                  />
-                ) : (
-                  <span className="font-mono text-xs text-neutral-400">
-                    Saved Config
-                  </span>
-                )}
-              </div>
-              <div className="p-4 space-y-2">
-                <div className="font-mono text-[10px] text-neutral-500">
-                  {d.division_name}
+          {designs.map((d) => {
+            const reopenUrl = `/designer/${d.product_slug}?w=${d.configuration.widthMm}&h=${d.configuration.heightMm}&q=${d.configuration.quantity}&designId=${d.id}`;
+            return (
+              <div
+                key={d.id}
+                onClick={() => router.push(reopenUrl)}
+                className="group bg-white border border-[#E2E4E8] rounded-xl overflow-hidden flex flex-col justify-between cursor-pointer hover:border-[#141619] hover:shadow-md transition-all"
+              >
+                <div className="h-52 w-full bg-[#F7F6F2] p-4 flex items-center justify-center border-b border-[#E2E4E8] overflow-hidden">
+                  {d.preview_svg ? (
+                    <div
+                      className="w-full h-full flex items-center justify-center [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:w-auto [&>svg]:h-auto group-hover:scale-[1.02] transition-transform"
+                      dangerouslySetInnerHTML={{ __html: d.preview_svg }}
+                    />
+                  ) : (
+                    <span className="font-mono text-xs text-neutral-400">
+                      Saved Config
+                    </span>
+                  )}
                 </div>
-                <h3 className="font-display font-bold text-sm">{d.title}</h3>
-                <p className="font-mono text-[11px] text-neutral-500">
-                  {d.configuration.widthMm}×{d.configuration.heightMm}mm ·{' '}
-                  {d.configuration.quantity} units
-                </p>
-                <div className="pt-1 flex items-center justify-between gap-2">
-                  <Link
-                    href={`/designer/${d.product_slug}?w=${d.configuration.widthMm}&h=${d.configuration.heightMm}&q=${d.configuration.quantity}`}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#D95D39] hover:underline"
-                  >
-                    Re-open in Designer <ArrowRight className="w-3 h-3" />
-                  </Link>
-                  <button
-                    type="button"
-                    disabled={busyKey === `del-${d.id}`}
-                    onClick={() => handleDeleteDesign(d.id)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-400 hover:text-red-600 transition-colors disabled:opacity-50"
-                    title="Delete saved design"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    {busyKey === `del-${d.id}` ? 'Deleting...' : 'Delete'}
-                  </button>
+                <div className="p-4 space-y-2">
+                  <div className="font-mono text-[10px] text-neutral-500">
+                    {d.division_name}
+                  </div>
+                  <h3 className="font-display font-bold text-sm group-hover:text-[#D95D39] transition-colors">
+                    {d.title}
+                  </h3>
+                  <p className="font-mono text-[11px] text-neutral-500">
+                    {d.configuration.widthMm}×{d.configuration.heightMm}mm ·{' '}
+                    {d.configuration.quantity} units
+                  </p>
+                  <div className="pt-1 flex items-center justify-between gap-2">
+                    <Link
+                      href={reopenUrl}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#D95D39] hover:underline"
+                    >
+                      Re-open in Designer <ArrowRight className="w-3 h-3" />
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={busyKey === `del-${d.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteDesign(d.id);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-400 hover:text-red-600 transition-colors disabled:opacity-50"
+                      title="Delete saved design"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      {busyKey === `del-${d.id}` ? 'Deleting...' : 'Delete'}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
