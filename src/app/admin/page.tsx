@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/pricing';
 import { PipelineStatus } from '@/types';
+import { useToast } from '@/components/ToastProvider';
 
 const STAGES: PipelineStatus[] = [
   'QUOTE',
@@ -81,6 +82,7 @@ interface ReportsData {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const toast = useToast();
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [reports, setReports] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -146,10 +148,14 @@ export default function AdminDashboardPage() {
     const data = await res.json();
     setBusyId(null);
     if (!res.ok) {
-      setBanner(data.error || 'Failed to update status.');
+      const err = data.error || 'Failed to update status.';
+      setBanner(err);
+      toast.error(err);
       return;
     }
-    setBanner(`Pipeline updated to ${nextStatus}. Customer notification logged.`);
+    const okMsg = `Pipeline updated to ${nextStatus}. Customer notification logged.`;
+    setBanner(okMsg);
+    toast.success(okMsg);
     loadAdminData();
   }
 
@@ -162,12 +168,14 @@ export default function AdminDashboardPage() {
     const data = await res.json();
     setBusyId(null);
     if (!res.ok) {
-      setBanner(data.error || 'Print file generation failed.');
+      const err = data.error || 'Print file generation failed.';
+      setBanner(err);
+      toast.error(err);
       return;
     }
-    setBanner(
-      `Generated ${data.files?.length || 0} production-ready files (300 DPI + Bleed).`
-    );
+    const okMsg = `Generated ${data.files?.length || 0} production-ready files (300 DPI + Bleed).`;
+    setBanner(okMsg);
+    toast.success(okMsg);
     loadAdminData();
   }
 
@@ -181,6 +189,7 @@ export default function AdminDashboardPage() {
     a.href = url;
     a.download = `pressline-xero-export-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
+    toast.success('Xero-ready JSON invoices exported.');
   }
 
   if (loading) {

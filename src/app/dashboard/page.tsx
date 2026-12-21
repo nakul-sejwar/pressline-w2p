@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/pricing';
 import { PipelineStatus, SessionUser } from '@/types';
+import { useToast } from '@/components/ToastProvider';
 
 const STAGES: PipelineStatus[] = [
   'QUOTE',
@@ -72,11 +73,13 @@ interface SavedDesignRecord {
 
 export default function CustomerDashboardPage() {
   const router = useRouter();
+  const toast = useToast();
   const [user, setUser] = useState<SessionUser | null>(null);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [designs, setDesigns] = useState<SavedDesignRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionMsg, setActionMsg] = useState('');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [changeNote, setChangeNote] = useState<Record<string, string>>({});
   const [invoiceOrder, setInvoiceOrder] = useState<OrderRecord | null>(null);
 
@@ -122,51 +125,77 @@ export default function CustomerDashboardPage() {
 
   async function handleApproveProof(orderId: string) {
     setActionMsg('');
-    const res = await fetch(`/api/v1/proofs/${orderId}/approve`, {
-      method: 'POST',
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setActionMsg(
-        `Proof v${data.approvedVersion} approved! Order moved to PRODUCTION.`
-      );
-      loadAll();
-    } else {
-      setActionMsg(data.error || 'Failed to approve proof.');
+    setBusyKey(`approve-${orderId}`);
+    try {
+      const res = await fetch(`/api/v1/proofs/${orderId}/approve`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const msg = `Proof v${data.approvedVersion} approved! Order moved to PRODUCTION.`;
+        setActionMsg(msg);
+        toast.success(msg);
+        loadAll();
+      } else {
+        const err = data.error || 'Failed to approve proof.';
+        setActionMsg(err);
+        toast.error(err);
+      }
+    } finally {
+      setBusyKey(null);
     }
   }
 
   async function handleRequestChanges(orderId: string) {
     const note = changeNote[orderId]?.trim();
-    if (!note) return;
-    const res = await fetch(`/api/v1/proofs/${orderId}/request-changes`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ note }),
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setActionMsg(`Change request logged. Proof v${data.newVersion} queued.`);
-      setChangeNote((prev) => ({ ...prev, [orderId]: '' }));
-      loadAll();
-    } else {
-      setActionMsg(data.error || 'Failed to request changes.');
+    if (!note) {
+      toast.error('Please enter a revision note first.');
+      return;
+    }
+    setBusyKey(`changes-${orderId}`);
+    try {
+      const res = await fetch(`/api/v1/proofs/${orderId}/request-changes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ note }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const msg = `Change request logged. Proof v${data.newVersion} queued.`;
+        setActionMsg(msg);
+        toast.success(msg);
+        setChangeNote((prev) => ({ ...prev, [orderId]: '' }));
+        loadAll();
+      } else {
+        const err = data.error || 'Failed to request changes.';
+        setActionMsg(err);
+        toast.error(err);
+      }
+    } finally {
+      setBusyKey(null);
     }
   }
 
   async function handleReorder(orderId: string) {
     setActionMsg('');
-    const res = await fetch(`/api/v1/orders/${orderId}/reorder`, {
-      method: 'POST',
-    });
-    const data = await res.json();
-    if (res.ok) {
-      setActionMsg(
-        `One-click reorder created: ${data.order.order_number}. Ready for proof sign-off.`
-      );
-      loadAll();
-    } else {
-      setActionMsg(data.error || 'Reorder failed.');
+    setBusyKey(`reorder-${orderId}`);
+    try {
+      const res = await fetch(`/api/v1/orders/${orderId}/reorder`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (res.ok) {
+        const msg = `One-click reorder created: ${data.order.order_number}. Ready for proof sign-off.`;
+        setActionMsg(msg);
+        toast.success(msg);
+        loadAll();
+      } else {
+        const err = data.error || 'Reorder failed.';
+        setActionMsg(err);
+        toast.error(err);
+      }
+    } finally {
+      setBusyKey(null);
     }
   }
 
@@ -266,11 +295,14 @@ export default function CustomerDashboardPage() {
                       </span>
                       <button
                         type="button"
+                        disabled={busyKey === `reorder-${order.id}`}
                         onClick={() => handleReorder(order.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141619] text-white text-xs font-semibold hover:bg-neutral-800 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141619] text-white text-xs font-semibold hover:bg-neutral-800 transition-colors disabled:opacity-60"
                       >
                         <RefreshCw className="w-3.5 h-3.5" />
-                        One-Click Reorder
+                        {busyKey === `reorder-${order.id}`
+                          ? 'Reordering...'
+                          : 'One-Click Reorder'}
                       </button>
                       <button
                         type="button"
@@ -343,11 +375,14 @@ export default function CustomerDashboardPage() {
                           <div className="flex flex-col sm:flex-row gap-2 pt-1">
                             <button
                               type="button"
+                              disabled={busyKey === `approve-${order.id}`}
                               onClick={() => handleApproveProof(order.id)}
-                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1F4E43] text-white text-xs font-semibold hover:bg-[#163830]"
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1F4E43] text-white text-xs font-semibold hover:bg-[#163830] disabled:opacity-60"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
-                              Approve Proof v{latestProof.version_number}
+                              {busyKey === `approve-${order.id}`
+                                ? 'Approving...'
+                                : `Approve Proof v${latestProof.version_number}`}
                             </button>
                             <div className="flex flex-1 gap-1.5">
                               <input
@@ -364,11 +399,14 @@ export default function CustomerDashboardPage() {
                               />
                               <button
                                 type="button"
+                                disabled={busyKey === `changes-${order.id}`}
                                 onClick={() => handleRequestChanges(order.id)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#D95D39] text-[#D95D39] text-xs font-semibold hover:bg-[#D95D39] hover:text-white transition-colors"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#D95D39] text-[#D95D39] text-xs font-semibold hover:bg-[#D95D39] hover:text-white transition-colors disabled:opacity-60"
                               >
                                 <MessageSquareWarning className="w-3.5 h-3.5" />
-                                Request Changes
+                                {busyKey === `changes-${order.id}`
+                                  ? 'Sending...'
+                                  : 'Request Changes'}
                               </button>
                             </div>
                           </div>

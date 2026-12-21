@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Space_Grotesk, Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import Navbar from '@/components/Navbar';
+import { ToastProvider } from '@/components/ToastProvider';
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
@@ -43,8 +44,10 @@ export default function RootLayout({
       className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen bg-[#F7F6F2] text-[#141619] font-sans antialiased selection:bg-[#D95D39]/20 selection:text-[#141619]">
-        <Navbar />
-        <main>{children}</main>
+        <ToastProvider>
+          <Navbar />
+          <main>{children}</main>
+        </ToastProvider>
         <footer className="border-t border-[#E2E4E8] bg-white mt-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-neutral-500">
             <div>

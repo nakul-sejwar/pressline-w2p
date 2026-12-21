@@ -23,6 +23,7 @@ import {
 import { CanvasData, CanvasElement, Product } from '@/types';
 import { calculatePrice, formatCurrency } from '@/lib/pricing';
 import { computeFittedText } from '@/lib/fitting';
+import { useToast } from '@/components/ToastProvider';
 
 const SAMPLE_CSV = `number,name
 101,ALEXANDER MERCER-THORNTON
@@ -39,6 +40,7 @@ export default function DesignerClient({
   initialParams: { w?: number; h?: number; m?: string; q?: number };
 }) {
   const router = useRouter();
+  const toast = useToast();
 
   // Configuration state
   const [widthMm, setWidthMm] = useState(
@@ -109,6 +111,7 @@ export default function DesignerClient({
   const [preApproveProof, setPreApproveProof] = useState(true);
   const [saveDesignTitle, setSaveDesignTitle] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -266,36 +269,47 @@ export default function DesignerClient({
   }
 
   async function handleSaveDesign() {
+    setSaving(true);
     setStatusMsg('');
     const mat = product.materials.find((m) => m.id === materialId);
-    const res = await fetch('/api/v1/designs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        productId: product.id,
-        templateId: initialTemplate?.id ?? null,
-        title: saveDesignTitle || `${product.name} (${widthMm}x${heightMm}mm)`,
-        configuration: {
-          widthMm,
-          heightMm,
-          materialId,
-          materialName: mat?.name || 'Standard',
-          orientation,
-          quantity,
-        },
-        canvasData,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      if (res.status === 401) {
-        router.push('/login');
+    try {
+      const res = await fetch('/api/v1/designs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          productId: product.id,
+          templateId: initialTemplate?.id ?? null,
+          title: saveDesignTitle || `${product.name} (${widthMm}x${heightMm}mm)`,
+          configuration: {
+            widthMm,
+            heightMm,
+            materialId,
+            materialName: mat?.name || 'Standard',
+            orientation,
+            quantity,
+          },
+          canvasData,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401) {
+          router.push('/login');
+          return;
+        }
+        const err = data.error || 'Failed to save design.';
+        setStatusMsg(err);
+        toast.error(err);
         return;
       }
-      setStatusMsg(data.error || 'Failed to save design.');
-      return;
+      const okMsg = 'Design saved to your account for one-click reorder.';
+      setStatusMsg(okMsg);
+      toast.success(okMsg);
+    } catch {
+      toast.error('Network error while saving design.');
+    } finally {
+      setSaving(false);
     }
-    setStatusMsg('Design saved to your account for one-click reorder.');
   }
 
   async function handleCheckout() {
@@ -365,11 +379,12 @@ export default function DesignerClient({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={saving}
             onClick={handleSaveDesign}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E2E4E8] bg-white text-xs font-semibold hover:border-[#141619] transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E2E4E8] bg-white text-xs font-semibold hover:border-[#141619] transition-colors disabled:opacity-60"
           >
             <Save className="w-3.5 h-3.5" />
-            Save Design
+            {saving ? 'Saving...' : 'Save Design'}
           </button>
           <button
             type="button"
