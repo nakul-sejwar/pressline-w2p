@@ -1,4 +1,5 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { getSessionUser } from '@/lib/auth';
 import { getProductWithTemplate } from '@/lib/catalog';
 import DesignerClient from '@/components/designer/DesignerClient';
 
@@ -11,6 +12,11 @@ export default async function DesignerPage({
   params: Promise<{ productSlug: string }>;
   searchParams: Promise<{ w?: string; h?: string; m?: string; q?: string }>;
 }) {
+  const user = await getSessionUser();
+  if (!user) {
+    redirect('/login');
+  }
+
   const { productSlug } = await params;
   const sp = await searchParams;
   const { product, template } = await getProductWithTemplate(productSlug);

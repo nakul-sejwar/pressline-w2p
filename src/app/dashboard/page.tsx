@@ -291,10 +291,10 @@ export default function CustomerDashboardPage() {
                   {/* Active Proof & Version State (§08, §10) */}
                   {latestProof && (
                     <div className="bg-[#F7F6F2] border border-[#E2E4E8] rounded-xl p-4 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                      <div className="md:col-span-4 bg-white border border-[#E2E4E8] rounded-lg p-3 flex items-center justify-center min-h-[120px]">
+                      <div className="md:col-span-4 bg-white border border-[#E2E4E8] rounded-lg p-3 flex items-center justify-center h-36 overflow-hidden">
                         {latestProof.proof_svg ? (
                           <div
-                            className="w-full max-h-[130px] flex items-center justify-center [&>svg]:max-h-[120px] [&>svg]:w-auto"
+                            className="w-full h-full flex items-center justify-center [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:w-auto [&>svg]:h-auto"
                             dangerouslySetInnerHTML={{
                               __html: latestProof.proof_svg,
                             }}
@@ -383,10 +383,10 @@ export default function CustomerDashboardPage() {
               key={d.id}
               className="bg-white border border-[#E2E4E8] rounded-xl overflow-hidden flex flex-col justify-between"
             >
-              <div className="aspect-[3/2] bg-[#F7F6F2] p-4 flex items-center justify-center border-b border-[#E2E4E8]">
+              <div className="h-52 w-full bg-[#F7F6F2] p-4 flex items-center justify-center border-b border-[#E2E4E8] overflow-hidden">
                 {d.preview_svg ? (
                   <div
-                    className="w-full h-full flex items-center justify-center [&>svg]:max-h-full [&>svg]:w-auto"
+                    className="w-full h-full flex items-center justify-center [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:w-auto [&>svg]:h-auto"
                     dangerouslySetInnerHTML={{ __html: d.preview_svg }}
                   />
                 ) : (
