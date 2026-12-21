@@ -104,6 +104,8 @@ export default function DesignerClient({
     base64: string;
     previewUrl?: string;
   } | null>(null);
+  const [uploadFit, setUploadFit] = useState<'contain' | 'cover'>('contain');
+  const [uploadScale, setUploadScale] = useState<number>(100);
 
   // CSV Variable Data state
   const [csvText, setCsvText] = useState<string>('');
@@ -1055,11 +1057,11 @@ export default function DesignerClient({
             </div>
           ) : (
             /* Upload Finished Artwork Path (§06) */
-            <div className="bg-white border border-[#E2E4E8] rounded-xl p-8 space-y-5">
-              <div className="border-2 border-dashed border-[#E2E4E8] rounded-xl p-10 text-center space-y-4 bg-[#F7F6F2]/50">
-                <Upload className="w-10 h-10 text-[#D95D39] mx-auto" />
+            <div className="bg-white border border-[#E2E4E8] rounded-xl p-6 sm:p-8 space-y-6">
+              <div className="border-2 border-dashed border-[#E2E4E8] rounded-xl p-6 text-center space-y-3 bg-[#F7F6F2]/50">
+                <Upload className="w-8 h-8 text-[#D95D39] mx-auto" />
                 <div>
-                  <h3 className="font-display font-bold text-lg">
+                  <h3 className="font-display font-bold text-base">
                     Upload Finished Print Artwork
                   </h3>
                   <p className="text-xs text-neutral-500 mt-1">
@@ -1073,12 +1075,133 @@ export default function DesignerClient({
                   className="mx-auto block text-xs text-neutral-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#141619] file:text-white cursor-pointer"
                 />
                 {uploadedFile && (
-                  <div className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1F4E43]/10 text-[#1F4E43] text-xs font-semibold">
+                  <div className="mt-2 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-[#1F4E43]/10 text-[#1F4E43] text-xs font-semibold">
                     <CheckCircle2 className="w-4 h-4" />
                     Attached: {uploadedFile.fileName}
                   </div>
                 )}
               </div>
+
+              {uploadedFile && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E4E8] pt-4">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs text-neutral-500">Fit:</span>
+                      <button
+                        type="button"
+                        onClick={() => setUploadFit('contain')}
+                        className={`px-2.5 py-1 rounded text-xs font-semibold border ${
+                          uploadFit === 'contain'
+                            ? 'bg-[#141619] text-white border-[#141619]'
+                            : 'bg-[#F7F6F2] border-[#E2E4E8]'
+                        }`}
+                      >
+                        Fit Inside
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUploadFit('cover')}
+                        className={`px-2.5 py-1 rounded text-xs font-semibold border ${
+                          uploadFit === 'cover'
+                            ? 'bg-[#141619] text-white border-[#141619]'
+                            : 'bg-[#F7F6F2] border-[#E2E4E8]'
+                        }`}
+                      >
+                        Fill Bleed
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs text-neutral-500">
+                        Scale ({uploadScale}%)
+                      </span>
+                      <input
+                        type="range"
+                        min={50}
+                        max={120}
+                        value={uploadScale}
+                        onChange={(e) => setUploadScale(Number(e.target.value))}
+                        className="w-28 accent-[#D95D39]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Proportional Live Print Area Preview */}
+                  <div className="bg-[#F7F6F2] rounded-xl p-6 flex items-center justify-center bg-industrial-grid">
+                    <div
+                      style={{ aspectRatio: String(aspectRatio) }}
+                      className="relative w-full max-w-[520px] bg-white shadow-lg overflow-hidden border border-neutral-400 flex items-center justify-center"
+                    >
+                      {showGuides && (
+                        <>
+                          <div className="pointer-events-none absolute inset-0 border-2 border-dashed border-red-500/60 z-20" />
+                          <div className="pointer-events-none absolute inset-[5%] border border-dashed border-emerald-500/70 z-20" />
+                        </>
+                      )}
+
+                      {uploadedFile.previewUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={uploadedFile.previewUrl}
+                          alt={uploadedFile.fileName}
+                          style={{ transform: `scale(${uploadScale / 100})` }}
+                          className={`w-full h-full transition-transform ${
+                            uploadFit === 'cover' ? 'object-cover' : 'object-contain'
+                          }`}
+                        />
+                      ) : (
+                        <div className="text-center p-6 space-y-1">
+                          <div className="font-mono text-xs font-bold text-[#141619]">
+                            READY FOR PRINT
+                          </div>
+                          <div className="font-mono text-xs text-[#D95D39]">
+                            {uploadedFile.fileName}
+                          </div>
+                          <div className="font-mono text-[10px] text-neutral-500">
+                            {widthMm}×{heightMm}mm (+{product.bleed_mm}mm bleed)
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-neutral-500">
+                    <span>
+                      Preview: {widthMm}×{heightMm}mm · Bleed: +{product.bleed_mm}mm
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (uploadedFile.previewUrl) {
+                          const id = `el-${Date.now()}`;
+                          setCanvasData((prev) => ({
+                            ...prev,
+                            elements: [
+                              ...prev.elements,
+                              {
+                                id,
+                                type: 'image',
+                                x: 5,
+                                y: 5,
+                                width: 90,
+                                height: 90,
+                                imageDataUrl: uploadedFile.previewUrl,
+                              },
+                            ],
+                          }));
+                          setSelectedId(id);
+                          setMode('design');
+                        }
+                      }}
+                      className="text-[#D95D39] font-semibold hover:underline"
+                    >
+                      {uploadedFile.previewUrl
+                        ? 'Open in Canvas Editor to Drag/Resize →'
+                        : ''}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { queryOne } from '@/lib/db';
+import { readStorageFile } from '@/lib/storage';
 
 export async function GET(
   _req: Request,
@@ -15,32 +16,28 @@ export async function GET(
   }
 
   const { fileId } = await context.params;
-  const record = await queryOne<{
-    file_name: string;
-    mime_type: string;
-    data_base64: string;
-  }>(
-    `SELECT pf.file_name, sb.mime_type, sb.data_base64
-     FROM production_files pf
-     JOIN storage_blobs sb ON pf.blob_id = sb.id
-     WHERE pf.id = $1`,
+  const pf = await queryOne<{ blob_id: string }>(
+    'SELECT blob_id FROM production_files WHERE id = $1',
     [fileId]
   );
 
-  if (!record) {
+  if (!pf) {
     return NextResponse.json({ error: 'Production file not found.' }, { status: 404 });
   }
 
-  const buffer = Buffer.from(record.data_base64, 'base64');
-  const shortName = record.file_name.split('/').pop() || 'production-file';
+  const stored = await readStorageFile(pf.blob_id);
+  if (!stored) {
+    return NextResponse.json({ error: 'Stored file not found.' }, { status: 404 });
+  }
 
-  return new NextResponse(buffer, {
+  const shortName = stored.fileName.split('/').pop() || 'production-file';
+
+  return new NextResponse(new Uint8Array(stored.buffer), {
     status: 200,
     headers: {
-      'Content-Type': record.mime_type,
+      'Content-Type': stored.mimeType,
       'Content-Disposition': `attachment; filename="${shortName}"`,
-      'Content-Length': String(buffer.length),
+      'Content-Length': String(stored.buffer.length),
     },
   });
 }
-

@@ -7,6 +7,7 @@ import { calculatePrice } from '@/lib/pricing';
 import { renderCanvasToSvg } from '@/lib/svg-renderer';
 import { buildXeroInvoicePayload } from '@/lib/xero';
 import { sendOrderNotification } from '@/lib/email';
+import { saveStorageFile } from '@/lib/storage';
 import { Product } from '@/types';
 
 export async function POST(req: Request) {
@@ -62,25 +63,19 @@ export async function POST(req: Request) {
       product.materials.find((m) => m.id === configuration.materialId) ??
       product.materials[0];
 
-    // Store uploaded artwork blob if provided
+    // Store uploaded artwork in Supabase Storage (or DB fallback)
     let uploadedBlobId: string | null = null;
     if (uploadedFile?.base64 && uploadedFile?.fileName) {
-      const blob = await queryOne<{ id: string }>(
-        `INSERT INTO storage_blobs (bucket, file_name, mime_type, data_base64, size_bytes, owner_id)
-         VALUES ('artwork-uploads', $1, $2, $3, $4, $5)
-         RETURNING id`,
-        [
-          uploadedFile.fileName,
-          uploadedFile.mimeType || 'application/octet-stream',
-          uploadedFile.base64,
-          Buffer.from(uploadedFile.base64, 'base64').length,
-          user.id,
-        ]
-      );
-      uploadedBlobId = blob?.id ?? null;
+      uploadedBlobId = await saveStorageFile({
+        bucket: 'artwork-uploads',
+        fileName: uploadedFile.fileName,
+        mimeType: uploadedFile.mimeType || 'application/octet-stream',
+        buffer: Buffer.from(uploadedFile.base64, 'base64'),
+        ownerId: user.id,
+      });
     }
 
-    // Store CSV variable data blob if provided
+    // Store CSV variable data in Supabase Storage (or DB fallback)
     let csvBlobId: string | null = null;
     let csvRowCount = 0;
     if (csvText && typeof csvText === 'string' && csvText.trim().length > 0) {
@@ -89,14 +84,13 @@ export async function POST(req: Request) {
         skipEmptyLines: true,
       });
       csvRowCount = parsedCsv.data.length;
-      const b64 = Buffer.from(csvText, 'utf8').toString('base64');
-      const csvBlob = await queryOne<{ id: string }>(
-        `INSERT INTO storage_blobs (bucket, file_name, mime_type, data_base64, size_bytes, owner_id)
-         VALUES ('artwork-uploads', $1, 'text/csv', $2, $3, $4)
-         RETURNING id`,
-        ['variable-data.csv', b64, Buffer.byteLength(csvText, 'utf8'), user.id]
-      );
-      csvBlobId = csvBlob?.id ?? null;
+      csvBlobId = await saveStorageFile({
+        bucket: 'artwork-uploads',
+        fileName: 'variable-data.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(csvText, 'utf8'),
+        ownerId: user.id,
+      });
     }
 
     const effectiveCanvasData =

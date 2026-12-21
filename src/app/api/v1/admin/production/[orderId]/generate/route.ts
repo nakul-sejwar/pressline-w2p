@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { queryOne, query } from '@/lib/db';
 import { generatePrintOutputs } from '@/lib/print-engine';
+import { readStorageFile, saveStorageFile } from '@/lib/storage';
 import { CanvasData } from '@/types';
 
 export async function POST(
@@ -62,12 +63,9 @@ export async function POST(
 
   let csvText: string | null = null;
   if (item.csv_blob_id) {
-    const csvBlob = await queryOne<{ data_base64: string }>(
-      'SELECT data_base64 FROM storage_blobs WHERE id = $1',
-      [item.csv_blob_id]
-    );
-    if (csvBlob) {
-      csvText = Buffer.from(csvBlob.data_base64, 'base64').toString('utf8');
+    const csvStored = await readStorageFile(item.csv_blob_id);
+    if (csvStored) {
+      csvText = csvStored.buffer.toString('utf8');
     }
   }
 
@@ -115,20 +113,15 @@ export async function POST(
     }
 
     for (const out of outputs) {
-      const blob = await queryOne<{ id: string }>(
-        `INSERT INTO storage_blobs (bucket, file_name, mime_type, data_base64, size_bytes, owner_id)
-         VALUES ('production-files', $1, $2, $3, $4, $5)
-         RETURNING id`,
-        [
-          out.fileName,
-          out.mimeType,
-          out.buffer.toString('base64'),
-          out.buffer.length,
-          user.id,
-        ]
-      );
+      const blobId = await saveStorageFile({
+        bucket: 'production-files',
+        fileName: out.fileName,
+        mimeType: out.mimeType,
+        buffer: out.buffer,
+        ownerId: user.id,
+      });
 
-      if (blob) {
+      if (blobId) {
         const pf = await queryOne(
           `INSERT INTO production_files (order_id, order_item_id, file_name, file_type, blob_id, dpi, bleed_mm)
            VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -138,7 +131,7 @@ export async function POST(
             item.id,
             out.fileName,
             out.fileType,
-            blob.id,
+            blobId,
             Number(item.dpi),
             Number(item.bleed_mm),
           ]
