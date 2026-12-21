@@ -314,9 +314,7 @@ export default function DesignerClient({
       if (data.design?.id) {
         setSavedDesignId(data.design.id);
       }
-      const okMsg = data.updated
-        ? 'Existing saved design updated.'
-        : 'Design saved to your account for one-click reorder.';
+      const okMsg = data.updated ? 'Design updated.' : 'Design saved!';
       setStatusMsg(okMsg);
       toast.success(okMsg);
     } catch {
