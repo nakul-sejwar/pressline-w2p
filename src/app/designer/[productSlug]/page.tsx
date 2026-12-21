@@ -33,7 +33,10 @@ export default async function DesignerPage({
     notFound();
   }
 
-  let effectiveTemplate = template;
+  let initialCanvas: CanvasData | null = null;
+  let savedDesignId: string | null = null;
+  let savedDesignTitle: string | null = null;
+
   if (sp.designId) {
     const saved = await queryOne<{
       id: string;
@@ -44,18 +47,21 @@ export default async function DesignerPage({
       [sp.designId, user.id]
     );
     if (saved) {
-      effectiveTemplate = {
-        id: saved.id,
-        name: saved.title,
-        canvas_schema: saved.canvas_data,
-      };
+      savedDesignId = saved.id;
+      savedDesignTitle = saved.title;
+      initialCanvas = saved.canvas_data;
     }
   }
 
   return (
     <DesignerClient
       product={product}
-      initialTemplate={effectiveTemplate}
+      initialTemplate={template}
+      initialSavedDesign={
+        savedDesignId && initialCanvas
+          ? { id: savedDesignId, title: savedDesignTitle || '', canvasData: initialCanvas }
+          : null
+      }
       initialParams={{
         w: sp.w ? Number(sp.w) : undefined,
         h: sp.h ? Number(sp.h) : undefined,

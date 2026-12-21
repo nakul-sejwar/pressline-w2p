@@ -33,10 +33,12 @@ const SAMPLE_CSV = `number,name
 export default function DesignerClient({
   product,
   initialTemplate,
+  initialSavedDesign,
   initialParams,
 }: {
   product: Product;
   initialTemplate: { id: string; name: string; canvas_schema: CanvasData } | null;
+  initialSavedDesign?: { id: string; title: string; canvasData: CanvasData } | null;
   initialParams: { w?: number; h?: number; m?: string; q?: number };
 }) {
   const router = useRouter();
@@ -62,7 +64,8 @@ export default function DesignerClient({
   const [showGuides, setShowGuides] = useState(true);
 
   const [canvasData, setCanvasData] = useState<CanvasData>(
-    initialTemplate?.canvas_schema ?? {
+    initialSavedDesign?.canvasData ??
+      initialTemplate?.canvas_schema ?? {
       backgroundColor: '#FFFFFF',
       elements: [
         {
@@ -109,7 +112,12 @@ export default function DesignerClient({
   // Proof & Checkout modal
   const [showProofModal, setShowProofModal] = useState(false);
   const [preApproveProof, setPreApproveProof] = useState(true);
-  const [saveDesignTitle, setSaveDesignTitle] = useState('');
+  const [savedDesignId, setSavedDesignId] = useState<string | null>(
+    initialSavedDesign?.id ?? null
+  );
+  const [saveDesignTitle, setSaveDesignTitle] = useState(
+    initialSavedDesign?.title ?? ''
+  );
   const [statusMsg, setStatusMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -277,6 +285,7 @@ export default function DesignerClient({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          designId: savedDesignId,
           productId: product.id,
           templateId: initialTemplate?.id ?? null,
           title: saveDesignTitle || `${product.name} (${widthMm}x${heightMm}mm)`,
@@ -302,7 +311,12 @@ export default function DesignerClient({
         toast.error(err);
         return;
       }
-      const okMsg = 'Design saved to your account for one-click reorder.';
+      if (data.design?.id) {
+        setSavedDesignId(data.design.id);
+      }
+      const okMsg = data.updated
+        ? 'Existing saved design updated.'
+        : 'Design saved to your account for one-click reorder.';
       setStatusMsg(okMsg);
       toast.success(okMsg);
     } catch {
