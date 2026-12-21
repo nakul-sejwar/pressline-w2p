@@ -1,6 +1,6 @@
 # Pressline — Custom Web-to-Print Platform (Level 2)
 
-A subscription-free, transactional multi-division web-to-print platform built with **Next.js (App Router, TypeScript)**, **Tailwind CSS**, **PostgreSQL (Supabase)**, **Stripe**, **Resend**, and a **server-side 300-DPI Print-File & CSV Variable-Data Engine**.
+A subscription-free, transactional multi-division web-to-print platform built with **Next.js (App Router, TypeScript)**, **Tailwind CSS**, **PostgreSQL & Storage (Supabase)**, **Stripe Checkout**, **Google OAuth 2.0**, **Resend**, and a **server-side 300-DPI Print-File & CSV Variable-Data Engine**.
 
 ---
 
@@ -11,17 +11,30 @@ A subscription-free, transactional multi-division web-to-print platform built wi
 | **Registered Customer** | `customer@digitalheroes.co.in` | `Customer@2026!` | `/dashboard` |
 | **Administrator** | `admin@digitalheroes.co.in` | `Admin@2026!` | `/admin` |
 
+> Customers can also sign up or sign in using **Continue with Google** (`/api/v1/auth/google`). Admin access is strictly role-gated in PostgreSQL.
+
 ---
 
 ## Key Architecture & PRD Mapping
 
-- **6 Print Divisions (§04):** Labels & Stickers, Race & Event Numbers, MTB Boards, Stamps, Trophies, Laser-Cut Work.
+- **6 Print Divisions (§04):** Labels & Stickers, Race & Event Numbers, MTB Boards, Stamps, Trophies, Laser-Cut Work — showcased with studio product photography (`public/images/*`).
 - **Parameter-Driven Pricing Engine (`src/lib/pricing.ts`):** Dynamic width/height (`mm`), material multipliers, setup fee amortization, automatic volume discount tiers, and 20% VAT-inclusive totals. Zero SKU bloat.
-- **Constrained Web-to-Print Designer (`src/components/designer/DesignerClient.tsx`):** Hard-clamped printable zones, toggleable bleed/trim/safe guides, per-placeholder shrink-to-fit (`src/lib/fitting.ts`), finished artwork upload (`.pdf`, `.svg`, `.ai`, `.png`), and live CSV variable-data preview.
-- **Server-Side Print-File & CSV Merge (`src/lib/print-engine.ts`):** Generates physical-dimension PDF (`pdf-lib`), 300-DPI PNG (`@resvg/resvg-js` + `sharp`), and per-row CSV batch ZIPs (`jszip`) following `OrderID_ProductType_Date_Output`.
-- **Proof Version Control & Approval Gate (§08):** Versioned proofs (`v1`, `v2`...) with customer change requests. Print-ready files remain **locked** until `proof_approved_at` is set.
-- **Customer Dashboard (`/dashboard`):** Profile status, 6-stage order tracker, saved designs, proof approval/revision, **one-click reorder**, and printable VAT invoices.
-- **Admin Production Console (`/admin`):** Searchable job database, ready-for-production lock indicators, pipeline advancement (`QUOTE` → `COMPLETED`), production file downloads, division analytics, **Xero-ready JSON export**, and email notification logs.
+- **Constrained Web-to-Print Designer (`src/components/designer/DesignerClient.tsx`):**
+  - Authenticated studio (`/designer/[productSlug]`) with sticky canvas preview, mouse/pointer drag-and-drop, Layers panel (select & reorder), Width/Height/Rotation controls, and hard-clamped printable zones with bleed & safe-zone guides.
+  - Per-placeholder shrink-to-fit & tracking rules (`src/lib/fitting.ts`) + live CSV variable-data merge preview.
+  - **Finished Artwork Upload Path:** Supports `.pdf`, `.svg`, `.ai`, `.png` with proportional live preview, **Fit Inside / Fill Bleed** toggle, scale slider, and direct canvas import.
+- **Supabase Storage Buckets (`src/lib/storage.ts`, `/api/v1/storage/[blobId]`):**
+  - All uploaded artwork, logos, CSVs, and generated print files are stored strictly in private **Supabase Storage** buckets (`artwork-uploads` and `production-files`). PostgreSQL stores only metadata and `supabase://` pointers (zero raw image bytes in DB).
+- **Stripe Test Checkout & Webhooks (`/api/v1/orders/checkout`, `/api/v1/orders/verify-stripe`, `/api/v1/webhooks/stripe`):**
+  - Authoritative server-side price recalculation, Stripe Checkout session creation, redirect verification, and webhook fulfillment.
+- **Server-Side Print-File & CSV Merge (`src/lib/print-engine.ts`):**
+  - Generates physical-dimension PDF (`pdf-lib`), 300-DPI PNG (`@resvg/resvg-js` + `sharp`), and per-row CSV batch ZIPs (`jszip`) following `OrderID_ProductType_Date_Output`.
+- **Proof Version Control & Approval Gate (§08):**
+  - Versioned proofs (`v1`, `v2`...) with customer change requests. Production files remain **locked** until `proof_approved_at` is set.
+- **Customer Dashboard (`/dashboard`):**
+  - Profile status, 6-stage order tracker, click-anywhere saved designs (with in-place update & delete), proof approval/revision, **one-click reorder**, printable VAT invoices, and global toast notifications (`ToastProvider`).
+- **Admin Production Console (`/admin`):**
+  - Searchable job database, ready-for-production lock indicators, pipeline advancement (`QUOTE` → `COMPLETED`), production file downloads, division analytics, **Xero-ready JSON export**, and email notification logs.
 
 ---
 
@@ -34,12 +47,25 @@ A subscription-free, transactional multi-division web-to-print platform built wi
    npm install
    node scripts/migrate.mjs
    ```
-3. **Run Locally:**
+3. **Supabase Storage Buckets:**
+   Create two **private** buckets (`Public bucket` OFF) in Supabase Storage:
+   - `artwork-uploads`
+   - `production-files`
+   *(The app also auto-creates them if `SUPABASE_SERVICE_ROLE_KEY` is configured.)*
+4. **Environment Variables (`.env.local` / Vercel):**
+   - `DATABASE_URL` — Supabase Session Pooler URI
+   - `AUTH_SECRET` — 32+ character JWT signing secret
+   - `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase anon/public key
+   - `SUPABASE_SERVICE_ROLE_KEY` — Supabase `service_role` secret key (required for Storage buckets)
+   - `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` — Stripe Test Mode keys
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` — Google OAuth 2.0 credentials
+   - `NEXT_PUBLIC_APP_URL` — `http://localhost:3000` locally, or your `https://<app>.vercel.app` URL on Vercel
+   - `RESEND_API_KEY` *(optional — emails always log to `notification_logs`)*
+5. **Run Locally:**
    ```bash
    npm run dev
    ```
-4. **Deploy to New Vercel Account:**
-   - Push this repository to GitHub (ensure `.env.local` is **never** committed).
-   - Import into your **new Vercel account**.
-   - Add `DATABASE_URL` (IPv4 Session Pooler URI) and `AUTH_SECRET` in Vercel Environment Variables (optionally add `STRIPE_SECRET_KEY` and `RESEND_API_KEY`).
-   - Deploy!
+6. **Deploy to New Vercel Account:**
+   - Push to GitHub (`.env.local` is gitignored — never commit secrets).
+   - Import the repo into your **new Vercel account**, add all Environment Variables above, and deploy.
