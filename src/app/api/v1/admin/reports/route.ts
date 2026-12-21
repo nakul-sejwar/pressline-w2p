@@ -45,7 +45,20 @@ export async function GET() {
   );
 
   const users = await query(
-    `SELECT id, email, full_name, role, created_at FROM users ORDER BY created_at DESC`
+    `SELECT id, email, full_name, role, is_active, created_at FROM users ORDER BY created_at DESC`
+  );
+
+  const divisions = await query(
+    `SELECT id, slug, name FROM divisions ORDER BY sort_order ASC`
+  );
+
+  const products = await query(
+    `SELECT p.id, p.slug, p.name, p.base_setup_fee, p.rate_per_sq_cm, p.min_width_mm, p.max_width_mm,
+            p.min_height_mm, p.max_height_mm, p.bleed_mm, p.dpi, p.supports_csv_merge, p.is_active,
+            d.name AS division_name
+     FROM products p
+     JOIN divisions d ON p.division_id = d.id
+     ORDER BY d.sort_order ASC, p.name ASC`
   );
 
   const xeroInvoices = await query(
@@ -59,6 +72,8 @@ export async function GET() {
     byDivision,
     notifications,
     users,
+    divisions,
+    products,
     xeroInvoices,
   });
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ShieldCheck,
@@ -13,6 +14,8 @@ import {
   FileSpreadsheet,
   Mail,
   Archive,
+  Users,
+  Plus,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/pricing';
 import { PipelineStatus } from '@/types';
@@ -39,10 +42,18 @@ interface AdminOrder {
   created_at: string;
   items: Array<{
     product_name: string;
+    product_slug: string;
     division_name: string;
     quantity: number;
     csv_row_count: number;
     configuration: { widthMm: number; heightMm: number; materialName: string };
+  }>;
+  proofs: Array<{
+    id: string;
+    version_number: number;
+    status: string;
+    customer_note: string | null;
+    admin_note: string | null;
   }>;
   production_files: Array<{
     id: string;
@@ -78,6 +89,31 @@ interface ReportsData {
     order_number: string;
     xero_payload: Record<string, unknown>;
   }>;
+  users: Array<{
+    id: string;
+    email: string;
+    full_name: string;
+    role: string;
+    is_active: boolean;
+    created_at: string;
+  }>;
+  divisions: Array<{ id: string; slug: string; name: string }>;
+  products: Array<{
+    id: string;
+    slug: string;
+    name: string;
+    division_name: string;
+    base_setup_fee: string;
+    rate_per_sq_cm: string;
+    min_width_mm: number;
+    max_width_mm: number;
+    min_height_mm: number;
+    max_height_mm: number;
+    bleed_mm: string;
+    dpi: number;
+    supports_csv_merge: boolean;
+    is_active: boolean;
+  }>;
 }
 
 export default function AdminDashboardPage() {
@@ -86,7 +122,23 @@ export default function AdminDashboardPage() {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [reports, setReports] = useState<ReportsData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'pipeline' | 'archive' | 'reports'>('pipeline');
+  const [tab, setTab] = useState<'pipeline' | 'archive' | 'reports' | 'catalog'>(
+    'pipeline'
+  );
+  const [newProduct, setNewProduct] = useState({
+    divisionId: '',
+    name: '',
+    description: '',
+    baseSetupFee: 10,
+    ratePerSqCm: 0.02,
+    minWidthMm: 30,
+    maxWidthMm: 500,
+    minHeightMm: 30,
+    maxHeightMm: 500,
+    bleedMm: 3,
+    dpi: 300,
+    supportsCsvMerge: false,
+  });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -179,6 +231,60 @@ export default function AdminDashboardPage() {
     loadAdminData();
   }
 
+  async function handleToggleUserActive(userId: string, currentActive: boolean) {
+    setBusyId(userId);
+    const res = await fetch(`/api/v1/admin/users/${userId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isActive: !currentActive }),
+    });
+    const data = await res.json();
+    setBusyId(null);
+    if (!res.ok) {
+      toast.error(data.error || 'Failed to update user.');
+      return;
+    }
+    toast.success(`User ${data.user.is_active ? 'activated' : 'disabled'}.`);
+    loadAdminData(false);
+  }
+
+  async function handleCreateProduct(e: React.FormEvent) {
+    e.preventDefault();
+    const divId = newProduct.divisionId || reports?.divisions?.[0]?.id;
+    if (!divId) return;
+    setBusyId('create-product');
+    const res = await fetch('/api/v1/admin/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...newProduct, divisionId: divId }),
+    });
+    const data = await res.json();
+    setBusyId(null);
+    if (!res.ok) {
+      toast.error(data.error || 'Failed to create product.');
+      return;
+    }
+    toast.success(`Product "${data.product.name}" added to catalog.`);
+    setNewProduct((p) => ({ ...p, name: '', description: '' }));
+    loadAdminData(false);
+  }
+
+  async function handleToggleProductActive(productId: string, currentActive: boolean) {
+    setBusyId(productId);
+    const res = await fetch('/api/v1/admin/products', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: productId, isActive: !currentActive }),
+    });
+    setBusyId(null);
+    if (res.ok) {
+      toast.success('Product status updated.');
+      loadAdminData(false);
+    } else {
+      toast.error('Failed to update product.');
+    }
+  }
+
   function handleExportXeroJson() {
     if (!reports?.xeroInvoices) return;
     const blob = new Blob([JSON.stringify(reports.xeroInvoices, null, 2)], {
@@ -252,6 +358,17 @@ export default function AdminDashboardPage() {
           >
             <BarChart3 className="w-3.5 h-3.5" /> Reports &amp; Xero
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('catalog')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+              tab === 'catalog'
+                ? 'bg-[#D95D39] text-white'
+                : 'bg-white/10 text-neutral-200 hover:bg-white/20'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" /> Users &amp; Catalog
+          </button>
         </div>
       </div>
 
@@ -261,7 +378,7 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {tab !== 'reports' ? (
+      {tab === 'pipeline' || tab === 'archive' ? (
         <>
           {/* Search & Filter Bar (§11) */}
           <div className="bg-white border border-[#E2E4E8] rounded-xl p-4 flex flex-col sm:flex-row gap-3">
@@ -299,6 +416,9 @@ export default function AdminDashboardPage() {
               filteredOrders.map((order) => {
                 const unlocked = Boolean(order.proof_approved_at);
                 const firstItem = order.items?.[0];
+                const revisionProof = (order.proofs || []).find(
+                  (pr) => pr.customer_note
+                );
                 return (
                   <div
                     key={order.id}
@@ -378,6 +498,32 @@ export default function AdminDashboardPage() {
                       </div>
                     </div>
 
+                    {/* Customer Revision Request Banner & Edit Design Link */}
+                    {!unlocked && (revisionProof || firstItem) && (
+                      <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div className="text-amber-900">
+                          {revisionProof?.customer_note ? (
+                            <span>
+                              <strong>
+                                Customer Change Request (v{revisionProof.version_number}):
+                              </strong>{' '}
+                              &ldquo;{revisionProof.customer_note}&rdquo;
+                            </span>
+                          ) : (
+                            <span>Awaiting customer proof approval before print files unlock.</span>
+                          )}
+                        </div>
+                        {firstItem && (
+                          <Link
+                            href={`/designer/${firstItem.product_slug}?w=${firstItem.configuration.widthMm}&h=${firstItem.configuration.heightMm}&q=${firstItem.quantity}&orderId=${order.id}`}
+                            className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-white border border-amber-300 text-amber-900 font-semibold hover:border-[#141619] transition-colors"
+                          >
+                            Edit Artwork &amp; Send New Proof →
+                          </Link>
+                        )}
+                      </div>
+                    )}
+
                     {/* Generated Production Files (§07, §11) */}
                     {order.production_files && order.production_files.length > 0 && (
                       <div className="pt-3 border-t border-[#E2E4E8] flex flex-wrap items-center gap-2">
@@ -402,7 +548,7 @@ export default function AdminDashboardPage() {
             )}
           </div>
         </>
-      ) : (
+      ) : tab === 'reports' ? (
         /* Reports, Analytics & Xero Export (§11) */
         reports && (
           <div className="space-y-6">
@@ -486,6 +632,214 @@ export default function AdminDashboardPage() {
                       <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white border border-[#E2E4E8]">
                         {n.status}
                       </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      ) : (
+        /* Users & Parameter-Driven Catalog (§03, §15) */
+        reports && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Users Management */}
+            <div className="lg:col-span-5 bg-white border border-[#E2E4E8] rounded-xl p-6 space-y-4">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#D95D39]" />
+                <h2 className="font-display font-bold text-lg">
+                  Registered Users ({reports.users?.length || 0})
+                </h2>
+              </div>
+              <div className="space-y-2.5 max-h-[460px] overflow-y-auto">
+                {(reports.users || []).map((u) => (
+                  <div
+                    key={u.id}
+                    className="p-3 rounded-lg bg-[#F7F6F2] border border-[#E2E4E8] flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-semibold truncate">{u.full_name}</div>
+                      <div className="font-mono text-[11px] text-neutral-500 truncate">
+                        {u.email}
+                      </div>
+                      <span className="inline-block mt-1 font-mono text-[10px] px-1.5 py-0.5 rounded bg-white border border-[#E2E4E8] uppercase">
+                        {u.role}
+                      </span>
+                    </div>
+                    {u.role !== 'admin' && (
+                      <button
+                        type="button"
+                        disabled={busyId === u.id}
+                        onClick={() => handleToggleUserActive(u.id, u.is_active)}
+                        className={`px-2.5 py-1 rounded text-[11px] font-semibold border ${
+                          u.is_active
+                            ? 'border-red-300 text-red-700 hover:bg-red-50'
+                            : 'border-[#1F4E43] text-[#1F4E43] hover:bg-[#1F4E43]/10'
+                        }`}
+                      >
+                        {u.is_active ? 'Disable' : 'Activate'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Parameter-Driven Products Management */}
+            <div className="lg:col-span-7 space-y-6">
+              <form
+                onSubmit={handleCreateProduct}
+                className="bg-white border border-[#E2E4E8] rounded-xl p-6 space-y-4"
+              >
+                <div className="flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[#D95D39]" />
+                  <h2 className="font-display font-bold text-lg">
+                    Add Parameter-Driven Product
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block font-mono text-[11px] text-neutral-500 mb-1">
+                      Division
+                    </label>
+                    <select
+                      value={newProduct.divisionId || reports.divisions?.[0]?.id || ''}
+                      onChange={(e) =>
+                        setNewProduct((p) => ({ ...p, divisionId: e.target.value }))
+                      }
+                      className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2"
+                    >
+                      {(reports.divisions || []).map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[11px] text-neutral-500 mb-1">
+                      Product Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newProduct.name}
+                      onChange={(e) =>
+                        setNewProduct((p) => ({ ...p, name: e.target.value }))
+                      }
+                      placeholder="Heavy-Duty Roll Labels"
+                      className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block font-mono text-[11px] text-neutral-500 mb-1">
+                      Description
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={newProduct.description}
+                      onChange={(e) =>
+                        setNewProduct((p) => ({ ...p, description: e.target.value }))
+                      }
+                      placeholder="Custom-dimension waterproof labels with dynamic pricing."
+                      className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[11px] text-neutral-500 mb-1">
+                      Setup Fee (£)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={newProduct.baseSetupFee}
+                      onChange={(e) =>
+                        setNewProduct((p) => ({
+                          ...p,
+                          baseSetupFee: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-mono text-[11px] text-neutral-500 mb-1">
+                      Rate per cm² (£)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={newProduct.ratePerSqCm}
+                      onChange={(e) =>
+                        setNewProduct((p) => ({
+                          ...p,
+                          ratePerSqCm: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newProduct.supportsCsvMerge}
+                      onChange={(e) =>
+                        setNewProduct((p) => ({
+                          ...p,
+                          supportsCsvMerge: e.target.checked,
+                        }))
+                      }
+                      className="accent-[#1F4E43]"
+                    />
+                    Enable CSV Variable-Data Merge
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busyId === 'create-product'}
+                    className="px-4 py-2 rounded-lg bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] disabled:opacity-60"
+                  >
+                    {busyId === 'create-product' ? 'Adding...' : 'Add Product'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="bg-white border border-[#E2E4E8] rounded-xl p-6 space-y-3">
+                <h3 className="font-display font-bold text-base">
+                  Active Parameter-Driven Products ({reports.products?.length || 0})
+                </h3>
+                <div className="space-y-2 max-h-[280px] overflow-y-auto">
+                  {(reports.products || []).map((p) => (
+                    <div
+                      key={p.id}
+                      className="p-3 rounded-lg bg-[#F7F6F2] border border-[#E2E4E8] flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold">
+                          {p.name}{' '}
+                          <span className="font-mono text-[10px] text-neutral-500">
+                            ({p.division_name})
+                          </span>
+                        </div>
+                        <div className="font-mono text-[11px] text-neutral-500">
+                          {p.min_width_mm}–{p.max_width_mm}mm · Setup £{p.base_setup_fee} · £
+                          {p.rate_per_sq_cm}/cm²
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyId === p.id}
+                        onClick={() => handleToggleProductActive(p.id, p.is_active)}
+                        className={`px-2.5 py-1 rounded text-[11px] font-semibold border ${
+                          p.is_active
+                            ? 'border-[#1F4E43] text-[#1F4E43]'
+                            : 'border-neutral-300 text-neutral-500'
+                        }`}
+                      >
+                        {p.is_active ? 'Active' : 'Hidden'}
+                      </button>
                     </div>
                   ))}
                 </div>

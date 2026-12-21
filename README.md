@@ -25,16 +25,16 @@ A subscription-free, transactional multi-division web-to-print platform built wi
   - **Finished Artwork Upload Path:** Supports `.pdf`, `.svg`, `.ai`, `.png` with proportional live preview, **Fit Inside / Fill Bleed** toggle, scale slider, and direct canvas import.
 - **Supabase Storage Buckets (`src/lib/storage.ts`, `/api/v1/storage/[blobId]`):**
   - All uploaded artwork, logos, CSVs, and generated print files are stored strictly in private **Supabase Storage** buckets (`artwork-uploads` and `production-files`). PostgreSQL stores only metadata and `supabase://` pointers (zero raw image bytes in DB).
-- **Stripe Test Checkout & Webhooks (`/api/v1/orders/checkout`, `/api/v1/orders/verify-stripe`, `/api/v1/webhooks/stripe`):**
-  - Authoritative server-side price recalculation, Stripe Checkout session creation, redirect verification, and webhook fulfillment.
+- **Stripe Test Checkout & Webhooks (`/api/v1/orders/checkout`, `/api/v1/orders/[id]/reorder`, `/api/v1/orders/verify-stripe`, `/api/v1/webhooks/stripe`):**
+  - Authoritative server-side price recalculation, Stripe Checkout session creation (for both new orders and one-click reorders), redirect verification, and webhook fulfillment.
 - **Server-Side Print-File & CSV Merge (`src/lib/print-engine.ts`):**
   - Generates physical-dimension PDF (`pdf-lib`), 300-DPI PNG (`@resvg/resvg-js` + `sharp`), and per-row CSV batch ZIPs (`jszip`) following `OrderID_ProductType_Date_Output`.
-- **Proof Version Control & Approval Gate (§08):**
-  - Versioned proofs (`v1`, `v2`...) with customer change requests. Production files remain **locked** until `proof_approved_at` is set.
+- **Proof Version Control, Revisions & Approval Gate (§08):**
+  - Versioned proofs (`v1`, `v2`...) with customer change requests and inline **Edit Design / Submit Proof Revision** (`/api/v1/orders/[id]/revise`) unlocked for both customer and admin until `proof_approved_at` is set.
 - **Customer Dashboard (`/dashboard`):**
-  - Profile status, 6-stage order tracker, click-anywhere saved designs (with in-place update & delete), proof approval/revision, **one-click reorder**, printable VAT invoices, and global toast notifications (`ToastProvider`).
+  - Editable **Profile & Shipping Details** (`PATCH /api/v1/profile`), 6-stage order tracker, click-anywhere saved designs (with in-place update & delete), proof approval/revision, **one-click reorder** (via Stripe Checkout), printable VAT invoices, and global toast notifications (`ToastProvider`).
 - **Admin Production Console (`/admin`):**
-  - Searchable job database, ready-for-production lock indicators, pipeline advancement (`QUOTE` → `COMPLETED`), production file downloads, division analytics, **Xero-ready JSON export**, and email notification logs.
+  - Searchable job database, customer revision note banners with direct **Edit Artwork & Send New Proof** action, ready-for-production lock indicators, pipeline advancement (`QUOTE` → `COMPLETED`), production file downloads, **Users & Catalog** management tab (`/api/v1/admin/users/[id]`, `/api/v1/admin/products`), division analytics, **Xero-ready JSON export**, and email notification logs.
 
 ---
 

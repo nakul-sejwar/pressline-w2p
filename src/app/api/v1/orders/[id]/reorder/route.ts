@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import Stripe from 'stripe';
 import { getSessionUser } from '@/lib/auth';
 import { queryOne, query } from '@/lib/db';
 import { calculatePrice } from '@/lib/pricing';
@@ -79,12 +80,19 @@ export async function POST(
     ],
   });
 
+  if (!process.env.STRIPE_SECRET_KEY) {
+    return NextResponse.json(
+      { error: 'Stripe is not configured on the server.' },
+      { status: 500 }
+    );
+  }
+
   const newOrder = await queryOne<{ id: string; order_number: string }>(
     `INSERT INTO orders (
       order_number, user_id, organization_id, pipeline_status, payment_status,
       payment_method, subtotal_net, discount_amount, vat_rate, vat_amount,
       total_gross, currency, shipping_address, xero_payload
-    ) VALUES ($1, $2, $3, 'PROOF', 'PAID', 'ONE_CLICK_REORDER', $4, $5, $6, $7, $8, 'GBP', $9::jsonb, $10::jsonb)
+    ) VALUES ($1, $2, $3, 'PROOF', 'PENDING', 'STRIPE_CHECKOUT', $4, $5, $6, $7, $8, 'GBP', $9::jsonb, $10::jsonb)
     RETURNING id, order_number`,
     [
       newOrderNumber,
@@ -143,6 +151,36 @@ export async function POST(
     htmlBody: `<p>Your one-click reorder <strong>${newOrder.order_number}</strong> is ready for proof sign-off.</p>`,
   });
 
-  return NextResponse.json({ order: newOrder }, { status: 201 });
+  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+  const session = await stripe.checkout.sessions.create({
+    mode: 'payment',
+    customer_email: user.email,
+    line_items: [
+      {
+        price_data: {
+          currency: 'gbp',
+          product_data: {
+            name: `Reorder: ${product.name} (${cfg.widthMm}x${cfg.heightMm}mm)`,
+          },
+          unit_amount: Math.round(pricing.totalGross * 100),
+        },
+        quantity: 1,
+      },
+    ],
+    success_url: `${appUrl}/dashboard?order=${newOrder.order_number}&paid=1&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${appUrl}/dashboard?order=${newOrder.order_number}`,
+    metadata: { orderId: newOrder.id },
+  });
+
+  await query('UPDATE orders SET stripe_session_id = $1 WHERE id = $2', [
+    session.id,
+    newOrder.id,
+  ]);
+
+  return NextResponse.json(
+    { order: newOrder, checkoutUrl: session.url },
+    { status: 201 }
+  );
 }
 

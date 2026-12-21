@@ -83,6 +83,15 @@ export default function CustomerDashboardPage() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [changeNote, setChangeNote] = useState<Record<string, string>>({});
   const [invoiceOrder, setInvoiceOrder] = useState<OrderRecord | null>(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    fullName: '',
+    phone: '',
+    line1: '',
+    city: '',
+    postcode: '',
+    country: 'UK',
+  });
 
   async function loadAll(showSpinner = true) {
     if (showSpinner) setLoading(true);
@@ -106,14 +115,27 @@ export default function CustomerDashboardPage() {
       window.history.replaceState({}, '', '/dashboard');
     }
 
-    const [ordRes, desRes] = await Promise.all([
+    const [ordRes, desRes, profRes] = await Promise.all([
       fetch('/api/v1/orders'),
       fetch('/api/v1/designs'),
+      fetch('/api/v1/profile'),
     ]);
     const ordData = await ordRes.json();
     const desData = await desRes.json();
+    const profData = await profRes.json();
     setOrders(ordData.orders || []);
     setDesigns(desData.designs || []);
+    if (profData.profile) {
+      const addr = profData.profile.shipping_address || {};
+      setProfileForm({
+        fullName: profData.profile.full_name || '',
+        phone: profData.profile.phone || '',
+        line1: addr.line1 || '',
+        city: addr.city || '',
+        postcode: addr.postcode || '',
+        country: addr.country || 'UK',
+      });
+    }
     setLoading(false);
   }
 
@@ -186,6 +208,11 @@ export default function CustomerDashboardPage() {
       });
       const data = await res.json();
       if (res.ok) {
+        if (data.checkoutUrl) {
+          toast.success('Redirecting to Stripe Checkout...');
+          window.location.href = data.checkoutUrl;
+          return;
+        }
         const msg = `One-click reorder created: ${data.order.order_number}. Ready for proof sign-off.`;
         setActionMsg(msg);
         toast.success(msg);
@@ -218,6 +245,39 @@ export default function CustomerDashboardPage() {
     }
   }
 
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setBusyKey('profile');
+    try {
+      const res = await fetch('/api/v1/profile', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: profileForm.fullName,
+          phone: profileForm.phone,
+          shippingAddress: {
+            line1: profileForm.line1,
+            city: profileForm.city,
+            postcode: profileForm.postcode,
+            country: profileForm.country,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setUser((prev) =>
+          prev ? { ...prev, full_name: data.profile.full_name } : prev
+        );
+        setShowProfileModal(false);
+        toast.success('Profile & shipping details updated.');
+      } else {
+        toast.error(data.error || 'Failed to update profile.');
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-16 text-center font-mono text-sm text-neutral-500">
@@ -244,12 +304,21 @@ export default function CustomerDashboardPage() {
             <p className="font-mono text-xs text-neutral-500">{user?.email}</p>
           </div>
         </div>
-        <Link
-          href="/#divisions"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] transition-colors"
-        >
-          New Print Job <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowProfileModal(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-[#E2E4E8] bg-[#F7F6F2] text-xs font-semibold hover:border-[#141619] transition-colors"
+          >
+            Edit Profile &amp; Shipping
+          </button>
+          <Link
+            href="/#divisions"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] transition-colors"
+          >
+            New Print Job <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
       </div>
 
       {actionMsg && (
@@ -312,6 +381,14 @@ export default function CustomerDashboardPage() {
                       <span className="font-mono font-bold text-base mr-2">
                         {formatCurrency(Number(order.total_gross), order.currency)}
                       </span>
+                      {!order.proof_approved_at && firstItem && (
+                        <Link
+                          href={`/designer/${firstItem.product_slug}?w=${firstItem.configuration.widthMm}&h=${firstItem.configuration.heightMm}&q=${firstItem.quantity}&orderId=${order.id}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D95D39] text-[#D95D39] text-xs font-semibold hover:bg-[#D95D39] hover:text-white transition-colors"
+                        >
+                          Edit Design
+                        </Link>
+                      )}
                       <button
                         type="button"
                         disabled={busyKey === `reorder-${order.id}`}
@@ -508,6 +585,105 @@ export default function CustomerDashboardPage() {
           })}
         </div>
       </section>
+
+      {/* Profile & Shipping Edit Modal (§03, §10) */}
+      {showProfileModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveProfile}
+            className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 border border-[#E2E4E8]"
+          >
+            <div className="flex items-center justify-between border-b border-[#E2E4E8] pb-3">
+              <h3 className="font-display text-lg font-bold">
+                Profile &amp; Shipping Details
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(false)}
+                className="text-xs font-semibold text-neutral-500"
+              >
+                Close
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Full Name
+              </label>
+              <input
+                type="text"
+                required
+                value={profileForm.fullName}
+                onChange={(e) =>
+                  setProfileForm((p) => ({ ...p, fullName: e.target.value }))
+                }
+                className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Phone
+              </label>
+              <input
+                type="text"
+                value={profileForm.phone}
+                onChange={(e) =>
+                  setProfileForm((p) => ({ ...p, phone: e.target.value }))
+                }
+                placeholder="+44 7700 900412"
+                className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Shipping Address Line 1
+              </label>
+              <input
+                type="text"
+                value={profileForm.line1}
+                onChange={(e) =>
+                  setProfileForm((p) => ({ ...p, line1: e.target.value }))
+                }
+                className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 text-xs"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  City
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.city}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, city: e.target.value }))
+                  }
+                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  Postcode
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.postcode}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, postcode: e.target.value }))
+                  }
+                  className="w-full rounded-lg border border-[#E2E4E8] px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={busyKey === 'profile'}
+              className="w-full py-2.5 rounded-lg bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] disabled:opacity-60"
+            >
+              {busyKey === 'profile' ? 'Saving...' : 'Save Profile'}
+            </button>
+          </form>
+        </div>
+      )}
 
       {/* Printable VAT Invoice Modal (§10) */}
       {invoiceOrder && (

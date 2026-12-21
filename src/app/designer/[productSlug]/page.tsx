@@ -18,6 +18,7 @@ export default async function DesignerPage({
     m?: string;
     q?: string;
     designId?: string;
+    orderId?: string;
   }>;
 }) {
   const user = await getSessionUser();
@@ -43,7 +44,48 @@ export default async function DesignerPage({
     previewUrl?: string;
   } | null = null;
 
-  if (sp.designId) {
+  let editingOrderId: string | null = null;
+
+  if (sp.orderId) {
+    const orderRow = await queryOne<{
+      id: string;
+      user_id: string;
+      proof_approved_at: string | null;
+      canvas_data: CanvasData;
+      uploaded_blob_id: string | null;
+      uploaded_file_name: string | null;
+      uploaded_mime_type: string | null;
+    }>(
+      `SELECT o.id, o.user_id, o.proof_approved_at,
+              oi.canvas_data, oi.uploaded_blob_id,
+              sb.file_name AS uploaded_file_name, sb.mime_type AS uploaded_mime_type
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       LEFT JOIN storage_blobs sb ON oi.uploaded_blob_id = sb.id
+       WHERE o.id = $1
+       LIMIT 1`,
+      [sp.orderId]
+    );
+    if (
+      orderRow &&
+      !orderRow.proof_approved_at &&
+      (orderRow.user_id === user.id || user.role === 'admin')
+    ) {
+      editingOrderId = orderRow.id;
+      initialCanvas = orderRow.canvas_data;
+      if (orderRow.uploaded_blob_id && orderRow.uploaded_file_name) {
+        const mime = orderRow.uploaded_mime_type || 'application/octet-stream';
+        savedUploadedFile = {
+          blobId: orderRow.uploaded_blob_id,
+          fileName: orderRow.uploaded_file_name,
+          mimeType: mime,
+          previewUrl: mime.startsWith('image/')
+            ? `/api/v1/storage/${orderRow.uploaded_blob_id}`
+            : undefined,
+        };
+      }
+    }
+  } else if (sp.designId) {
     const saved = await queryOne<{
       id: string;
       title: string;
@@ -81,10 +123,11 @@ export default async function DesignerPage({
     <DesignerClient
       product={product}
       initialTemplate={template}
+      editingOrderId={editingOrderId}
       initialSavedDesign={
-        savedDesignId && initialCanvas
+        (savedDesignId || editingOrderId) && initialCanvas
           ? {
-              id: savedDesignId,
+              id: savedDesignId || '',
               title: savedDesignTitle || '',
               canvasData: initialCanvas,
               uploadedFile: savedUploadedFile,

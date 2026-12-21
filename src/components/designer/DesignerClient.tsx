@@ -34,6 +34,7 @@ export default function DesignerClient({
   product,
   initialTemplate,
   initialSavedDesign,
+  editingOrderId,
   initialParams,
 }: {
   product: Product;
@@ -49,6 +50,7 @@ export default function DesignerClient({
       previewUrl?: string;
     } | null;
   } | null;
+  editingOrderId?: string | null;
   initialParams: { w?: number; h?: number; m?: string; q?: number };
 }) {
   const router = useRouter();
@@ -354,6 +356,41 @@ export default function DesignerClient({
     }
   }
 
+  async function handleSubmitRevision() {
+    if (!editingOrderId) return;
+    setSubmitting(true);
+    const mat = product.materials.find((m) => m.id === materialId);
+    try {
+      const res = await fetch(`/api/v1/orders/${editingOrderId}/revise`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          canvasData,
+          uploadedFile: mode === 'upload' ? uploadedFile : null,
+          configuration: {
+            widthMm,
+            heightMm,
+            materialId,
+            materialName: mat?.name || 'Standard',
+            orientation,
+            quantity,
+          },
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error(data.error || 'Failed to submit revision.');
+        setSubmitting(false);
+        return;
+      }
+      toast.success(`Proof v${data.versionNumber} submitted for review!`);
+      router.push(data.redirectUrl || '/dashboard');
+    } catch {
+      toast.error('Network error submitting revision.');
+      setSubmitting(false);
+    }
+  }
+
   async function handleCheckout() {
     setSubmitting(true);
     setCheckoutError('');
@@ -430,17 +467,29 @@ export default function DesignerClient({
             <Save className="w-3.5 h-3.5" />
             {saving ? 'Saving...' : 'Save Design'}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setCheckoutError('');
-              setShowProofModal(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] transition-colors"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            Proof &amp; Checkout ({formatCurrency(price.totalGross)})
-          </button>
+          {editingOrderId ? (
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={handleSubmitRevision}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1F4E43] text-white text-xs font-semibold hover:bg-[#163830] transition-colors disabled:opacity-60"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {submitting ? 'Submitting Proof...' : 'Submit Proof Revision'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setCheckoutError('');
+                setShowProofModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] transition-colors"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Proof &amp; Checkout ({formatCurrency(price.totalGross)})
+            </button>
+          )}
         </div>
       </div>
 
