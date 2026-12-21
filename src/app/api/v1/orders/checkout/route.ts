@@ -235,7 +235,7 @@ export async function POST(req: Request) {
             quantity: 1,
           },
         ],
-        success_url: `${appUrl}/dashboard?order=${order.order_number}&paid=1`,
+        success_url: `${appUrl}/dashboard?order=${order.order_number}&paid=1&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${appUrl}/dashboard?order=${order.order_number}`,
         metadata: { orderId: order.id },
       });

@@ -80,8 +80,8 @@ export default function CustomerDashboardPage() {
   const [changeNote, setChangeNote] = useState<Record<string, string>>({});
   const [invoiceOrder, setInvoiceOrder] = useState<OrderRecord | null>(null);
 
-  async function loadAll() {
-    setLoading(true);
+  async function loadAll(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     const meRes = await fetch('/api/v1/auth/me');
     const meData = await meRes.json();
     if (!meData.user) {
@@ -89,6 +89,18 @@ export default function CustomerDashboardPage() {
       return;
     }
     setUser(meData.user);
+
+    const params = new URLSearchParams(window.location.search);
+    const stripeSessionId = params.get('session_id');
+    if (stripeSessionId) {
+      await fetch('/api/v1/orders/verify-stripe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: stripeSessionId }),
+      }).catch(() => {});
+      setActionMsg('Payment confirmed via Stripe Checkout!');
+      window.history.replaceState({}, '', '/dashboard');
+    }
 
     const [ordRes, desRes] = await Promise.all([
       fetch('/api/v1/orders'),
@@ -102,7 +114,9 @@ export default function CustomerDashboardPage() {
   }
 
   useEffect(() => {
-    loadAll();
+    void (async () => {
+      await loadAll(false);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

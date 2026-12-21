@@ -90,8 +90,8 @@ export default function AdminDashboardPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState('');
 
-  async function loadAdminData() {
-    setLoading(true);
+  async function loadAdminData(showSpinner = true) {
+    if (showSpinner) setLoading(true);
     const meRes = await fetch('/api/v1/auth/me');
     const meData = await meRes.json();
     if (!meData.user || meData.user.role !== 'admin') {
@@ -111,7 +111,9 @@ export default function AdminDashboardPage() {
   }
 
   useEffect(() => {
-    loadAdminData();
+    void (async () => {
+      await loadAdminData(false);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
