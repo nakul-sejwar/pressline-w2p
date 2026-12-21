@@ -388,7 +388,7 @@ export default function DesignerClient({
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:items-start">
         {/* Left Panel: Parameters + Tools */}
         <div className="lg:col-span-4 space-y-5">
           {/* Mode Switcher */}
@@ -824,7 +824,7 @@ export default function DesignerClient({
         </div>
 
         {/* Right Panel: Constrained Printable Canvas OR Upload Path */}
-        <div className="lg:col-span-8 space-y-4">
+        <div className="lg:col-span-8 space-y-4 lg:sticky lg:top-20 lg:self-start">
           {mode === 'design' ? (
             <div className="bg-white border border-[#E2E4E8] rounded-xl p-5 space-y-4">
               {/* Toolbar */}
