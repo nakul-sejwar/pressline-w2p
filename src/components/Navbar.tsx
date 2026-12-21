@@ -43,9 +43,6 @@ export default function Navbar() {
             <div className="font-display font-bold text-sm sm:text-base tracking-tight text-[#141619]">
               PRESSLINE
             </div>
-            <div className="font-mono text-[10px] uppercase tracking-widest text-neutral-500">
-              Web-to-Print · 6 Divisions
-            </div>
           </div>
         </Link>
 
@@ -75,8 +72,8 @@ export default function Navbar() {
               <Link
                 href="/dashboard"
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${pathname.startsWith('/dashboard')
-                    ? 'bg-[#141619] text-white'
-                    : 'bg-white border border-[#E2E4E8] text-[#141619] hover:border-[#141619]'
+                  ? 'bg-[#141619] text-white'
+                  : 'bg-white border border-[#E2E4E8] text-[#141619] hover:border-[#141619]'
                   }`}
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
@@ -86,8 +83,8 @@ export default function Navbar() {
                 <Link
                   href="/admin"
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${pathname.startsWith('/admin')
-                      ? 'bg-[#1F4E43] text-white'
-                      : 'bg-[#1F4E43]/10 text-[#1F4E43] hover:bg-[#1F4E43] hover:text-white'
+                    ? 'bg-[#1F4E43] text-white'
+                    : 'bg-[#1F4E43]/10 text-[#1F4E43] hover:bg-[#1F4E43] hover:text-white'
                     }`}
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
