@@ -29,8 +29,14 @@ export async function POST(req: Request) {
       shippingAddress,
       saveDesignTitle,
       preApprovedAtCheckout,
-      paymentMode,
     } = body;
+
+    if (!process.env.STRIPE_SECRET_KEY) {
+      return NextResponse.json(
+        { error: 'Stripe is not configured on the server.' },
+        { status: 500 }
+      );
+    }
 
     if (!productId || !configuration || !canvasData) {
       return NextResponse.json({ error: 'Incomplete order payload.' }, { status: 400 });
@@ -137,9 +143,6 @@ export async function POST(req: Request) {
       ],
     });
 
-    const isSandboxPay =
-      paymentMode === 'sandbox' || !process.env.STRIPE_SECRET_KEY;
-
     const initialPipeline = preApprovedAtCheckout ? 'PRODUCTION' : 'PROOF';
     const proofApprovedAt = preApprovedAtCheckout ? new Date().toISOString() : null;
 
@@ -148,15 +151,13 @@ export async function POST(req: Request) {
         order_number, user_id, organization_id, pipeline_status, payment_status,
         payment_method, subtotal_net, discount_amount, vat_rate, vat_amount,
         total_gross, currency, shipping_address, xero_payload, proof_approved_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'GBP', $12::jsonb, $13::jsonb, $14)
+      ) VALUES ($1, $2, $3, $4, 'PENDING', 'STRIPE_CHECKOUT', $5, $6, $7, $8, $9, 'GBP', $10::jsonb, $11::jsonb, $12)
       RETURNING id, order_number`,
       [
         orderNumber,
         user.id,
         user.organization_id,
         initialPipeline,
-        isSandboxPay ? 'PAID' : 'PENDING',
-        isSandboxPay ? 'STRIPE_SANDBOX' : 'STRIPE_CHECKOUT',
         pricing.subtotalNet,
         pricing.discountSavingsNet,
         pricing.vatRate,
@@ -216,49 +217,37 @@ export async function POST(req: Request) {
       htmlBody: `<p>Hi ${user.full_name},</p><p>Your order <strong>${order.order_number}</strong> (${product.name} × ${configuration.quantity}) has been received. Total: £${pricing.totalGross.toFixed(2)} (incl. VAT).</p>`,
     });
 
-    // If real Stripe key is present and user didn't choose sandbox mode
-    if (!isSandboxPay && process.env.STRIPE_SECRET_KEY) {
-      const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-      const session = await stripe.checkout.sessions.create({
-        mode: 'payment',
-        customer_email: user.email,
-        line_items: [
-          {
-            price_data: {
-              currency: 'gbp',
-              product_data: {
-                name: `${product.name} (${configuration.widthMm}x${configuration.heightMm}mm)`,
-              },
-              unit_amount: Math.round(pricing.totalGross * 100),
+    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      customer_email: user.email,
+      line_items: [
+        {
+          price_data: {
+            currency: 'gbp',
+            product_data: {
+              name: `${product.name} (${configuration.widthMm}x${configuration.heightMm}mm)`,
             },
-            quantity: 1,
+            unit_amount: Math.round(pricing.totalGross * 100),
           },
-        ],
-        success_url: `${appUrl}/dashboard?order=${order.order_number}&paid=1&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${appUrl}/dashboard?order=${order.order_number}`,
-        metadata: { orderId: order.id },
-      });
+          quantity: 1,
+        },
+      ],
+      success_url: `${appUrl}/dashboard?order=${order.order_number}&paid=1&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}/dashboard?order=${order.order_number}`,
+      metadata: { orderId: order.id },
+    });
 
-      await query('UPDATE orders SET stripe_session_id = $1 WHERE id = $2', [
-        session.id,
-        order.id,
-      ]);
+    await query('UPDATE orders SET stripe_session_id = $1 WHERE id = $2', [
+      session.id,
+      order.id,
+    ]);
 
-      return NextResponse.json({
-        order,
-        checkoutUrl: session.url,
-      });
-    }
-
-    return NextResponse.json(
-      {
-        order,
-        sandboxPaid: true,
-        redirectUrl: `/dashboard?order=${order.order_number}&paid=1`,
-      },
-      { status: 201 }
-    );
+    return NextResponse.json({
+      order,
+      checkoutUrl: session.url,
+    });
   } catch (err) {
     console.error('Checkout error:', err);
     return NextResponse.json(

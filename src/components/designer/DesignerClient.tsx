@@ -16,7 +16,9 @@ import {
   AlertTriangle,
   CheckCircle2,
   SlidersHorizontal,
-  Sparkles,
+  Layers,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { CanvasData, CanvasElement, Product } from '@/types';
 import { calculatePrice, formatCurrency } from '@/lib/pricing';
@@ -110,6 +112,13 @@ export default function DesignerClient({
   const [submitting, setSubmitting] = useState(false);
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    id: string;
+    startClientX: number;
+    startClientY: number;
+    startX: number;
+    startY: number;
+  } | null>(null);
 
   const price = useMemo(
     () =>
@@ -289,7 +298,7 @@ export default function DesignerClient({
     setStatusMsg('Design saved to your account for one-click reorder.');
   }
 
-  async function handleCheckout(paymentMode: 'sandbox' | 'stripe') {
+  async function handleCheckout() {
     setSubmitting(true);
     setStatusMsg('');
     const mat = product.materials.find((m) => m.id === materialId);
@@ -313,7 +322,6 @@ export default function DesignerClient({
           csvText: product.supports_csv_merge ? csvText : null,
           saveDesignTitle: saveDesignTitle || `${product.name} Design`,
           preApprovedAtCheckout: preApproveProof,
-          paymentMode,
         }),
       });
 
@@ -508,6 +516,90 @@ export default function DesignerClient({
             </div>
           </div>
 
+          {/* Layers Panel */}
+          {mode === 'design' && (
+            <div className="bg-white border border-[#E2E4E8] rounded-xl p-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-display font-bold text-sm">
+                  <Layers className="w-4 h-4 text-[#D95D39]" />
+                  Layers ({canvasData.elements.length})
+                </div>
+                <span className="font-mono text-[10px] text-neutral-400">
+                  Click to select
+                </span>
+              </div>
+              {canvasData.elements.length === 0 ? (
+                <p className="text-xs text-neutral-400 py-2">
+                  No layers yet. Add text, a frame, or upload a logo.
+                </p>
+              ) : (
+                <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                  {canvasData.elements.map((el, idx) => {
+                    const active = el.id === selectedId;
+                    const label =
+                      el.type === 'text'
+                        ? el.text || 'Text Layer'
+                        : el.type === 'rect'
+                        ? 'Border / Frame'
+                        : 'Uploaded Image';
+                    return (
+                      <div
+                        key={el.id}
+                        onClick={() => setSelectedId(el.id)}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#141619] text-white border-[#141619]'
+                            : 'bg-[#F7F6F2] text-[#141619] border-[#E2E4E8] hover:border-[#141619]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-[10px] uppercase opacity-70 shrink-0">
+                            {el.type}
+                          </span>
+                          <span className="truncate font-medium">{label}</span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCanvasData((prev) => {
+                                const arr = [...prev.elements];
+                                [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+                                return { ...prev, elements: arr };
+                              });
+                            }}
+                            className="p-0.5 opacity-70 hover:opacity-100 disabled:opacity-25"
+                            title="Move layer back"
+                          >
+                            <ArrowUp className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === canvasData.elements.length - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCanvasData((prev) => {
+                                const arr = [...prev.elements];
+                                [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                                return { ...prev, elements: arr };
+                              });
+                            }}
+                            className="p-0.5 opacity-70 hover:opacity-100 disabled:opacity-25"
+                            title="Move layer forward"
+                          >
+                            <ArrowDown className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Element Properties Inspector */}
           {mode === 'design' && selectedElement && (
             <div className="bg-white border border-[#E2E4E8] rounded-xl p-5 space-y-3.5">
@@ -630,6 +722,21 @@ export default function DesignerClient({
                   />
                 </div>
                 <div>
+                  <label className="block font-mono text-[10px] text-neutral-500">
+                    Height ({Math.round(selectedElement.height)}%)
+                  </label>
+                  <input
+                    type="range"
+                    min={6}
+                    max={100}
+                    value={selectedElement.height}
+                    onChange={(e) =>
+                      updateElement(selectedElement.id, { height: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#D95D39]"
+                  />
+                </div>
+                <div className="col-span-2">
                   <label className="block font-mono text-[10px] text-neutral-500">
                     Rotation ({selectedElement.rotation || 0}°)
                   </label>
@@ -777,11 +884,28 @@ export default function DesignerClient({
               <div className="bg-[#F7F6F2] rounded-xl p-6 sm:p-10 flex items-center justify-center bg-industrial-grid min-h-[420px]">
                 <div
                   ref={canvasRef}
+                  onPointerMove={(e) => {
+                    const drag = dragRef.current;
+                    const box = canvasRef.current?.getBoundingClientRect();
+                    if (!drag || !box) return;
+                    const dxPct = ((e.clientX - drag.startClientX) / box.width) * 100;
+                    const dyPct = ((e.clientY - drag.startClientY) / box.height) * 100;
+                    updateElement(drag.id, {
+                      x: drag.startX + dxPct,
+                      y: drag.startY + dyPct,
+                    });
+                  }}
+                  onPointerUp={() => {
+                    dragRef.current = null;
+                  }}
+                  onPointerLeave={() => {
+                    dragRef.current = null;
+                  }}
                   style={{
                     aspectRatio: String(aspectRatio),
                     backgroundColor: canvasData.backgroundColor,
                   }}
-                  className="relative w-full max-w-[560px] shadow-xl overflow-hidden border border-neutral-400"
+                  className="relative w-full max-w-[560px] shadow-xl overflow-hidden border border-neutral-400 touch-none"
                 >
                   {/* Bleed & Safe Margin Guides (§06) */}
                   {showGuides && (
@@ -820,7 +944,17 @@ export default function DesignerClient({
                     return (
                       <div
                         key={el.id}
-                        onClick={() => setSelectedId(el.id)}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setSelectedId(el.id);
+                          dragRef.current = {
+                            id: el.id,
+                            startClientX: e.clientX,
+                            startClientY: e.clientY,
+                            startX: el.x,
+                            startY: el.y,
+                          };
+                        }}
                         style={{
                           left: `${el.x}%`,
                           top: `${el.y}%`,
@@ -830,8 +964,12 @@ export default function DesignerClient({
                             ? `rotate(${el.rotation}deg)`
                             : undefined,
                         }}
-                        className={`absolute cursor-pointer flex items-center justify-center select-none transition-shadow ${
-                          isSelected ? 'ring-2 ring-[#D95D39] ring-offset-1 z-10' : ''
+                        className={`absolute cursor-grab active:cursor-grabbing flex items-center justify-center select-none transition-shadow ${
+                          isSelected
+                            ? 'ring-2 ring-[#D95D39] ring-offset-1 z-20'
+                            : el.type === 'rect'
+                            ? 'z-0'
+                            : 'z-10'
                         }`}
                       >
                         {el.type === 'rect' && (
@@ -1002,24 +1140,15 @@ export default function DesignerClient({
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+            <div className="pt-2">
               <button
                 type="button"
                 disabled={submitting}
-                onClick={() => handleCheckout('sandbox')}
-                className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] transition-colors disabled:opacity-60"
-              >
-                <Sparkles className="w-4 h-4" />
-                {submitting ? 'Processing...' : 'Instant Sandbox Pay & Order'}
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => handleCheckout('stripe')}
-                className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#141619] text-white text-xs font-semibold hover:bg-neutral-800 transition-colors disabled:opacity-60"
+                onClick={() => handleCheckout()}
+                className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-[#D95D39] text-white text-xs font-semibold hover:bg-[#c04e2d] transition-colors disabled:opacity-60"
               >
                 <CreditCard className="w-4 h-4" />
-                Pay with Stripe Checkout
+                {submitting ? 'Redirecting to Stripe...' : 'Pay with Stripe Checkout'}
               </button>
             </div>
           </div>
