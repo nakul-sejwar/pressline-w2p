@@ -13,6 +13,7 @@ import {
   Bookmark,
   ArrowRight,
   Printer,
+  Trash2,
 } from 'lucide-react';
 import { formatCurrency } from '@/lib/pricing';
 import { PipelineStatus, SessionUser } from '@/types';
@@ -193,6 +194,24 @@ export default function CustomerDashboardPage() {
         const err = data.error || 'Reorder failed.';
         setActionMsg(err);
         toast.error(err);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleDeleteDesign(designId: string) {
+    setBusyKey(`del-${designId}`);
+    try {
+      const res = await fetch(`/api/v1/designs/${designId}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        setDesigns((prev) => prev.filter((item) => item.id !== designId));
+        toast.success('Saved design deleted.');
+      } else {
+        const data = await res.json();
+        toast.error(data.error || 'Failed to delete design.');
       }
     } finally {
       setBusyKey(null);
@@ -456,12 +475,24 @@ export default function CustomerDashboardPage() {
                   {d.configuration.widthMm}×{d.configuration.heightMm}mm ·{' '}
                   {d.configuration.quantity} units
                 </p>
-                <Link
-                  href={`/designer/${d.product_slug}?w=${d.configuration.widthMm}&h=${d.configuration.heightMm}&q=${d.configuration.quantity}`}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#D95D39] hover:underline pt-1"
-                >
-                  Re-open in Designer <ArrowRight className="w-3 h-3" />
-                </Link>
+                <div className="pt-1 flex items-center justify-between gap-2">
+                  <Link
+                    href={`/designer/${d.product_slug}?w=${d.configuration.widthMm}&h=${d.configuration.heightMm}&q=${d.configuration.quantity}`}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#D95D39] hover:underline"
+                  >
+                    Re-open in Designer <ArrowRight className="w-3 h-3" />
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={busyKey === `del-${d.id}`}
+                    onClick={() => handleDeleteDesign(d.id)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-neutral-400 hover:text-red-600 transition-colors disabled:opacity-50"
+                    title="Delete saved design"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {busyKey === `del-${d.id}` ? 'Deleting...' : 'Delete'}
+                  </button>
+                </div>
               </div>
             </div>
           ))}
