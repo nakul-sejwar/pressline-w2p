@@ -6,7 +6,7 @@ import { queryOne, query } from '@/lib/db';
 import { calculatePrice } from '@/lib/pricing';
 import { renderCanvasToSvg } from '@/lib/svg-renderer';
 import { buildXeroInvoicePayload } from '@/lib/xero';
-import { sendOrderNotification } from '@/lib/email';
+import { sendAdminAlert, sendOrderNotification } from '@/lib/email';
 import { externalizeCanvasImages, saveStorageFile } from '@/lib/storage';
 import { Product } from '@/types';
 
@@ -230,9 +230,20 @@ export async function POST(req: Request) {
     await sendOrderNotification({
       orderId: order.id,
       recipientEmail: user.email,
+      recipientName: user.full_name,
       eventType: 'ORDER_CONFIRMED',
-      subject: `Order Confirmed: ${order.order_number} — Pressline Print`,
-      htmlBody: `<p>Hi ${user.full_name},</p><p>Your order <strong>${order.order_number}</strong> (${product.name} × ${configuration.quantity}) has been received. Total: £${pricing.totalGross.toFixed(2)} (incl. VAT).</p>`,
+      badge: 'ORDER RECEIVED',
+      title: `Order ${order.order_number} Confirmed`,
+      subject: `Order Confirmed: ${order.order_number} — Pressline`,
+      htmlBody: `<p>Hi ${user.full_name},</p><p>Thank you for your order <strong>${order.order_number}</strong> (${product.name} &times; ${configuration.quantity}, ${configuration.widthMm}&times;${configuration.heightMm}mm).</p><p><strong>Total (incl. VAT):</strong> &pound;${pricing.totalGross.toFixed(2)}<br/><strong>Proof Status:</strong> ${preApprovedAtCheckout ? 'Proof v1 Approved (In Production)' : 'Proof v1 Ready for Review'}</p>`,
+    });
+
+    await sendAdminAlert({
+      orderId: order.id,
+      eventType: 'ADMIN_NEW_ORDER',
+      subject: `[Admin Alert] New Order ${order.order_number} (£${pricing.totalGross.toFixed(2)})`,
+      title: `New Order: ${order.order_number}`,
+      htmlBody: `<p><strong>Customer:</strong> ${user.full_name} (${user.email})<br/><strong>Product:</strong> ${product.name} (${configuration.widthMm}&times;${configuration.heightMm}mm &times; ${configuration.quantity})<br/><strong>Total:</strong> &pound;${pricing.totalGross.toFixed(2)}<br/><strong>Proof State:</strong> ${preApprovedAtCheckout ? 'Approved at Checkout (Unlocked)' : 'Awaiting Customer Proof Sign-off'}</p>`,
     });
 
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);

@@ -69,8 +69,10 @@ export async function PATCH(
     orderId: order.id,
     recipientEmail: order.customer_email,
     eventType: nextStatus === 'COMPLETED' ? 'ORDER_COMPLETED' : 'STATUS_UPDATED',
-    subject: `Order ${order.order_number} Status: ${nextStatus}`,
-    htmlBody: `<p>Your order <strong>${order.order_number}</strong> has moved to stage: <strong>${nextStatus}</strong>.</p>`,
+    badge: nextStatus,
+    title: `Order ${order.order_number} is now ${nextStatus}`,
+    subject: `Order ${order.order_number} Status: ${nextStatus} — Pressline`,
+    htmlBody: `<p>Your order <strong>${order.order_number}</strong> has moved to stage: <strong>${nextStatus}</strong>.</p>${nextStatus === 'COMPLETED' ? '<p>Your print job is complete and ready for dispatch!</p>' : ''}`,
   });
 
   return NextResponse.json({ ok: true, pipelineStatus: nextStatus });

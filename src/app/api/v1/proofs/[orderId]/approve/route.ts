@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { queryOne, query } from '@/lib/db';
-import { sendOrderNotification } from '@/lib/email';
+import { sendAdminAlert, sendOrderNotification } from '@/lib/email';
 
 export async function POST(
   _req: Request,
@@ -47,9 +47,20 @@ export async function POST(
   await sendOrderNotification({
     orderId: order.id,
     recipientEmail: user.email,
+    recipientName: user.full_name,
     eventType: 'PROOF_APPROVED',
+    badge: 'PROOF APPROVED',
+    title: `Proof v${latestProof.version_number} Approved`,
     subject: `Proof v${latestProof.version_number} Approved — ${order.order_number}`,
-    htmlBody: `<p>Proof v${latestProof.version_number} for order <strong>${order.order_number}</strong> has been approved. Production files are now unlocked for our print team.</p>`,
+    htmlBody: `<p>Proof <strong>v${latestProof.version_number}</strong> for order <strong>${order.order_number}</strong> has been approved. Your order is now in <strong>PRODUCTION</strong>.</p>`,
+  });
+
+  await sendAdminAlert({
+    orderId: order.id,
+    eventType: 'ADMIN_PROOF_APPROVED',
+    subject: `[Admin Alert] Proof Approved — ${order.order_number} Unlocked`,
+    title: `Production Unlocked: ${order.order_number}`,
+    htmlBody: `<p><strong>${user.full_name}</strong> approved <strong>Proof v${latestProof.version_number}</strong> for order <strong>${order.order_number}</strong>. Print-ready files are now unlocked in the Production Console.</p>`,
   });
 
   return NextResponse.json({

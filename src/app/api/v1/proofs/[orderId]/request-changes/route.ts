@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth';
 import { queryOne, query } from '@/lib/db';
-import { sendOrderNotification } from '@/lib/email';
+import { sendAdminAlert, sendOrderNotification } from '@/lib/email';
 
 export async function POST(
   req: Request,
@@ -72,9 +72,20 @@ export async function POST(
   await sendOrderNotification({
     orderId: order.id,
     recipientEmail: user.email,
+    recipientName: user.full_name,
     eventType: 'CHANGES_REQUESTED',
-    subject: `Revision Requested on ${order.order_number} (v${nextVer} Created)`,
-    htmlBody: `<p>Your change request on ${order.order_number} was logged. Proof v${nextVer} has been created.</p>`,
+    badge: 'REVISION LOGGED',
+    title: `Change Request Logged (${order.order_number})`,
+    subject: `Revision Requested on ${order.order_number} (v${nextVer} Queued)`,
+    htmlBody: `<p>Your revision request on order <strong>${order.order_number}</strong> has been logged:</p><blockquote style="margin:12px 0;padding:10px 14px;background:#F7F6F2;border-left:3px solid #D95D39;">${note}</blockquote><p>You can also edit the artwork directly from your Customer Portal while Proof v${nextVer} is pending.</p>`,
+  });
+
+  await sendAdminAlert({
+    orderId: order.id,
+    eventType: 'ADMIN_CHANGES_REQUESTED',
+    subject: `[Admin Alert] Revision Requested on ${order.order_number}`,
+    title: `Customer Requested Changes: ${order.order_number}`,
+    htmlBody: `<p><strong>Customer:</strong> ${user.full_name} (${user.email})<br/><strong>Requested Change:</strong></p><blockquote style="margin:12px 0;padding:10px 14px;background:#FFFBEB;border-left:3px solid #D95D39;">${note}</blockquote>`,
   });
 
   return NextResponse.json({ ok: true, newVersion: nextVer });

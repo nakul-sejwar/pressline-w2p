@@ -4,7 +4,7 @@ import { getSessionUser } from '@/lib/auth';
 import { queryOne, query } from '@/lib/db';
 import { calculatePrice } from '@/lib/pricing';
 import { buildXeroInvoicePayload } from '@/lib/xero';
-import { sendOrderNotification } from '@/lib/email';
+import { sendAdminAlert, sendOrderNotification } from '@/lib/email';
 import { Product } from '@/types';
 
 /**
@@ -146,9 +146,20 @@ export async function POST(
   await sendOrderNotification({
     orderId: newOrder.id,
     recipientEmail: user.email,
+    recipientName: user.full_name,
     eventType: 'ORDER_CONFIRMED',
-    subject: `Reorder Confirmed: ${newOrder.order_number}`,
-    htmlBody: `<p>Your one-click reorder <strong>${newOrder.order_number}</strong> is ready for proof sign-off.</p>`,
+    badge: 'ONE-CLICK REORDER',
+    title: `Reorder ${newOrder.order_number} Created`,
+    subject: `Reorder Confirmed: ${newOrder.order_number} — Pressline`,
+    htmlBody: `<p>Hi ${user.full_name},</p><p>Your one-click reorder <strong>${newOrder.order_number}</strong> (${product.name} &times; ${item.quantity}) has been created and is ready for proof sign-off.</p>`,
+  });
+
+  await sendAdminAlert({
+    orderId: newOrder.id,
+    eventType: 'ADMIN_NEW_ORDER',
+    subject: `[Admin Alert] Reorder ${newOrder.order_number} (£${pricing.totalGross.toFixed(2)})`,
+    title: `New Reorder: ${newOrder.order_number}`,
+    htmlBody: `<p><strong>Customer:</strong> ${user.full_name} (${user.email})<br/><strong>Product:</strong> ${product.name} &times; ${item.quantity}<br/><strong>Total:</strong> &pound;${pricing.totalGross.toFixed(2)}</p>`,
   });
 
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);

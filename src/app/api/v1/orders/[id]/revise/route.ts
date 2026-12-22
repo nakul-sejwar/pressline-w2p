@@ -3,7 +3,7 @@ import { getSessionUser } from '@/lib/auth';
 import { query, queryOne } from '@/lib/db';
 import { externalizeCanvasImages, saveStorageFile } from '@/lib/storage';
 import { renderCanvasToSvg } from '@/lib/svg-renderer';
-import { sendOrderNotification } from '@/lib/email';
+import { sendAdminAlert, sendOrderNotification } from '@/lib/email';
 
 /**
  * Updates an order's artwork and creates a new versioned proof (v2, v3...)
@@ -132,8 +132,18 @@ export async function POST(
       orderId: order.id,
       recipientEmail: order.customer_email,
       eventType: 'PROOF_READY',
+      badge: `PROOF v${nextVer}`,
+      title: `Proof v${nextVer} Ready for Review`,
       subject: `Proof v${nextVer} Ready for Review — ${order.order_number}`,
-      htmlBody: `<p>Updated artwork for order <strong>${order.order_number}</strong> is ready as Proof v${nextVer}.</p>`,
+      htmlBody: `<p>Updated artwork for order <strong>${order.order_number}</strong> has been uploaded as <strong>Proof v${nextVer}</strong>. Please review and approve it to unlock production.</p>`,
+    });
+
+    await sendAdminAlert({
+      orderId: order.id,
+      eventType: 'ADMIN_NEW_ORDER',
+      subject: `[Admin Alert] Proof v${nextVer} Updated — ${order.order_number}`,
+      title: `Proof v${nextVer} Submitted on ${order.order_number}`,
+      htmlBody: `<p>Updated artwork (Proof v${nextVer}) has been submitted for order <strong>${order.order_number}</strong> (${order.customer_email}).</p>`,
     });
 
     return NextResponse.json({
